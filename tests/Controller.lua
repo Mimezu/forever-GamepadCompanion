@@ -553,6 +553,7 @@ ui.buttons.l1.scripts.OnClick(ui.buttons.l1)
 eq(ui.name.text, "Enemy targets", "L1: Blizzard's default")
 eq(ui.kind.text, "Blizzard", "marked Blizzard")
 check(not ui.clear:IsEnabled(), "nothing of ours to clear")
+check(ui.rows[1]:IsShown() and not ui.rows[2]:IsShown() and not ui.rows[5]:IsShown(), "L1: Base only, no layers or Hold")
 ui.buttons.l3.scripts.OnClick(ui.buttons.l3)
 ui.choose.scripts.OnClick(ui.choose)
 keys = {}

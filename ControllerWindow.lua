@@ -228,7 +228,7 @@ local function Target()
         local key = info.key
         local hold = EditLayer() == "hold"
         return {
-            kind = "key", glyph = info.glyph,
+            kind = "key", glyph = info.glyph, locked = not ns.Keys.Allowed(key),
             title = hold and (C.Glyph(info.glyph, 18) .. "   Hold " .. info.name)
                 or (C.Combo(layer, info.glyph, 18) .. "   " .. (layer == "base" and "" or (C.LAYER_LABELS[layer] .. " + ")) .. info.name),
             entry = function(l)
@@ -677,13 +677,14 @@ end
 
 -- The target on every layer, from y down
 local HOLD_ROWS = { "base", "lt", "rt", "both", "hold" }
+local LOCKED_ROWS = { "base" }
 local function RefreshRows(target, y, glyph)
     ui.layersTitle:ClearAllPoints()
     ui.layersTitle:SetPoint("TOPLEFT", ui.card, "TOPLEFT", 12, y)
     ui.layersTitle:Show()
     local layer = EditLayer()
-    -- (a pad key: its Hold under the layers)
-    local slots = target.kind == "key" and HOLD_ROWS or C.LAYERS
+    -- (a pad key: its Hold under the layers; L1 / R1, Blizzard's alone: Base only)
+    local slots = target.kind == "key" and (target.locked and LOCKED_ROWS or HOLD_ROWS) or C.LAYERS
     for index, l in ipairs(slots) do
         local r = Row(index)
         r:ClearAllPoints()
