@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.82.0 (2026-11-28)
+
+- **Hold**: L3, R3, Create, Options, PS and Mute take a second action, held. A tap runs Base on the release; held 0.25 s, the Hold runs as long as the key is (a Halo ring opens, let go to pick). Controller: the Hold row under the layers. Needs WoW Helper; not Talk. E.g. Options: tap Blizzard's menu, hold a Halo ring
+
 ## 0.80.2 (2026-11-28)
 
 - Mining on R2: the Pickaxe's resistance with the trigger reactions off too (it was sent only while they were on). The link must be on.

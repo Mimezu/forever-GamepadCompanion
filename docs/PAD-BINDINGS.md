@@ -19,6 +19,7 @@ One model for what Companion puts on a pad key, and how it reads L2 / R2.
 | Keys | Owner | How |
 | --- | --- | --- |
 | L3 R3 Create Options PS Mute | Keys.lua `GamepadCompanionKeyBinds` (click), `GamepadCompanionKeyNative` (a Blizzard function) | no action: the game's own. Only a Blizzard function on Base: that function on the key. Else one secure click per key, written in place only when the settings change; the snippet picks the layer at the press: a macro (k<n>), a WoW Helper chord (h<n>), or none |
+| A key's Hold | Keys.lua `holdChord`, attribute `gpc-hold-<p>` | pressed bare, Base waits for the release (a tap); held `KEY_HOLD` s, WoW Helper holds the Hold's chord as long as the key is: 1-3 a gamepad function, 4-9 `CLICK HaloButton:p<id>` (the ring's pad key) or `CLICK GamepadCompanionKeys:x<n>` (its macro). The release with Alt-Ctrl-Shift down runs nothing of ours |
 | Alt-Ctrl-Shift-1..9 | Keys.lua `GamepadCompanionHelperChords` (1-3), `GamepadCompanionGameChords` (4-9) | WoW Helper's keys, held while the hold cells say n: 1 Focus UI, 2 Radial, 3 Ping wheel (bound once at login); 4-9 a key's own game command when its Base is empty |
 | (no key) hold value 10 | Keys.lua pick `h10` (`bind:talk`, TouchModel `hold`) | Talk: WoW Helper records the microphone while the pad key is held, never presses a key (its docs/VOICE.md). Drawn only when `WowHelperData.talk = 1` |
 | Touchpad PADBACK / PAD6, 8 prefixes | Touchpad.lua `binds` | always the zones' secure click; a 0.5 s watcher and Sh.Claim take it back |

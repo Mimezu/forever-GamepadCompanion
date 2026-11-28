@@ -1074,6 +1074,107 @@ do
     Reset("PADSOCIAL")
 end
 
+-- A key's Hold: a tap runs Base on the release, held KEY_HOLD s WoW Helper holds the Hold's
+-- chord as long as the key is, and the release runs nothing of ours
+do
+    local watch = _G.GamepadCompanionKeyHold
+    local alt, ctrl, shift = IsAltKeyDown, IsControlKeyDown, IsShiftKeyDown
+    IsAltKeyDown, IsControlKeyDown, IsShiftKeyDown = Mod, Mod, Mod
+    local function ChordOf(command)
+        for n = 4, 9 do if Running(CHORD .. n) == command then return n end end
+    end
+    local function Down() pressed.PADFORWARD = true; return Half("PADFORWARD", true) end
+    local function Up() pressed.PADFORWARD = nil; return Half("PADFORWARD", false) end
+    local function Tick(dt) NOW = NOW + dt; if watch.scripts.OnUpdate then watch.scripts.OnUpdate(watch, 0.06) end end
+    check(not Keys.Set("PADFORWARD", "hold", "bind:talk"), "Hold: no Talk")
+    eq(Keys.Normalize({ PADFORWARD = { hold = "bind:talk", base = "bind:radial" } }).PADFORWARD.hold, nil, "saved Talk on a Hold dropped")
+    eq(Keys.Normalize({ PADFORWARD = { hold = "halo:1" } }).PADFORWARD.hold, "halo:1", "saved Hold kept")
+    check(Keys.Set("PADFORWARD", "base", "bind:radial") and Keys.Set("PADFORWARD", "hold", "halo:1"), "Options: Radial, Hold: a ring")
+    eq(Running("PADFORWARD"), CLICK_OPTIONS, "Options: our click")
+    local ring = ChordOf("CLICK HaloButton:p1")
+    check(ring ~= nil, "the ring's own key on a chord")
+    eq(kb:GetAttribute("gpc-hold-p6"), true, "Options has a Hold")
+    eq(Keys.Runs("PADFORWARD", "hold"), true, "with WoW Helper: runs")
+    Holds()
+    -- tap: Radial at the release
+    eq(Down(), "h2", "Base: Radial's chord")
+    eq(kb:GetAttribute("useOnKeyDown"), false, "not on the press")
+    Tick(0.1)
+    eq(Holds(), "", "a tap: nothing held on the press")
+    eq(Up(), "h2", "the tap's release")
+    eq(Holds(), "2,0", "a tap of chord 2: Radial")
+    check(watch.scripts.OnUpdate == nil, "not watched after")
+    -- hold: the ring, as long as the key is
+    Down()
+    Tick(0.1); eq(Holds(), "", "not yet")
+    Tick(0.2); eq(Holds(), tostring(ring), "held: the ring's chord")
+    mods = true
+    eq(Up(), false, "the release with the chord held: nothing of ours")
+    mods = false
+    eq(Holds(), "0", "let go")
+    -- held, but let go before WoW Helper pressed it: a tap
+    Down(); Tick(0.3); Holds()
+    eq(Up(), "h2", "let go at once: still a tap")
+    eq(Holds(), "0,2,0", "the ring dropped, Radial tapped")
+    -- a macro Hold: our own x click on a chord
+    check(Keys.Set("PADFORWARD", "hold", "text:/wave"), "Hold: a macro")
+    local x = ChordOf("CLICK GamepadCompanionKeys:x6")
+    check(x ~= nil, "x6 on a chord")
+    eq(ChordOf("CLICK HaloButton:p1"), nil, "the ring's chord let go")
+    eq(kb:GetAttribute("*macrotext-x6"), "/wave", "x6 runs the macro")
+    eq(keySnippet(kb, "x6", true), "x6", "the chord's click picks x6")
+    keySnippet(kb, "x6", false)
+    Down(); Tick(0.3)
+    eq(Holds(), tostring(x), "held: x6's chord")
+    mods = true; Up(); mods = false; Holds()
+    -- a gamepad function: its own chord
+    check(Keys.Set("PADFORWARD", "hold", "bind:focus"), "Hold: Focus UI")
+    Down(); Tick(0.3)
+    eq(Holds(), "1", "held: chord 1")
+    mods = true; Up(); mods = false; Holds()
+    eq(kb:GetAttribute("*macrotext-x6"), nil, "x6 cleared")
+    -- L2 + Options: the layer as before, no Hold
+    check(Keys.Set("PADFORWARD", "lt", "text:/cheer"), "L2 + Options: a macro")
+    pressed.PADLTRIGGER = true
+    local id = Down()
+    eq(kb:GetAttribute("*macrotext-" .. id), "/cheer", "L2: its macro")
+    eq(kb:GetAttribute("gpc-tap-p6"), nil, "L2: no Hold")
+    Tick(0.3)
+    eq(Holds(), "", "L2 held: nothing")
+    Up(); pressed.PADLTRIGGER = nil
+    -- Base empty: the tap, nothing; still held
+    check(Keys.Set("PADSYSTEM", "hold", "halo:1"), "PS: only a Hold")
+    eq(Running("PADSYSTEM"), "CLICK GamepadCompanionKeys:p7", "PS: our click")
+    pressed.PADSYSTEM = true
+    check(Half("PADSYSTEM", true) ~= false, "the press counts")
+    Tick(0.3)
+    eq(Holds(), tostring(ChordOf("CLICK HaloButton:p1")), "PS held: the ring")
+    mods = true; pressed.PADSYSTEM = nil; Half("PADSYSTEM", false); mods = false; Holds()
+    -- without WoW Helper: taps only
+    local data = WowHelperData
+    WowHelperData = {}
+    eq(select(2, Keys.Runs("PADFORWARD", "hold")), "needs WoW Helper", "no helper: said")
+    Down(); Tick(0.3)
+    eq(Holds(), "", "no helper: no Hold")
+    Up()
+    WowHelperData = data
+    -- the card: a Hold row under the layers
+    ui.buttons.options.scripts.OnClick(ui.buttons.options)
+    eq(ui.rows[5].name.text, "Focus UI", "card: the Hold row")
+    check(ui.rows[5].combo.text:find("Hold", 1, true) ~= nil, "card: Hold")
+    ui.rows[5].scripts.OnClick(ui.rows[5])
+    eq(ui.name.text, "Focus UI", "Hold picked: the editor shows it")
+    ui.clear.scripts.OnClick(ui.clear)
+    eq(Keys.Get("PADFORWARD", "hold"), nil, "Clear: the Hold")
+    eq(Keys.Get("PADFORWARD", "base"), "bind:radial", "Base stays")
+    eq(kb:GetAttribute("gpc-hold-p6"), nil, "no Hold now")
+    ui.rows[1].scripts.OnClick(ui.rows[1])
+    eq(ui.name.text, "Radial", "Base again")
+    Keys.Set("PADSYSTEM", "hold", nil)
+    for _, l in ipairs(Keys.SLOTS) do Keys.Set("PADFORWARD", l, nil) end
+    IsAltKeyDown, IsControlKeyDown, IsShiftKeyDown = alt, ctrl, shift
+end
+
 -- The game's pad hand-back blocked by another addon's taint: written down
 do
     local errors = function() return GamepadCompanionTraceDB and GamepadCompanionTraceDB.errors or {} end

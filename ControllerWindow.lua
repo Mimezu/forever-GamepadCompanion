@@ -25,6 +25,7 @@ local ui = { layers = {}, pages = {}, slots = {}, buttons = {}, zones = {}, rows
 local selectedLayer, selectedPage, heldLayer = "base", 1, nil
 local selected = { kind = "slot", slot = 1 }    -- or { kind = "button", id = ... }
 local tpZone, tpSlot = "r1c1", "click"          -- the touchpad zone (or swipe) and slot edited
+local holdKey                                   -- the pad key whose Hold row is picked
 local Refresh
 
 local function Call(fn, ...)
@@ -34,6 +35,14 @@ local function Call(fn, ...)
 end
 
 local function Layer() return heldLayer or selectedLayer end
+-- The slot the card edits: the layer, or a pad key's Hold
+local function EditLayer()
+    if holdKey and not heldLayer and selected.kind == "button" and selected.id == holdKey then return "hold" end
+    return Layer()
+end
+local function PickRow(l)
+    if l == "hold" then holdKey = selected.id else holdKey = nil; selectedLayer = l end
+end
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 local function TouchSettings() return ns.Touch and ns.Touch.Settings and ns.Touch.Settings() end
 local function Look(action) if ns.Touch then return ns.Touch.ActionLook(action) end end
@@ -217,9 +226,11 @@ local function Target()
     end
     if info.role == "binding" then
         local key = info.key
+        local hold = EditLayer() == "hold"
         return {
             kind = "key", glyph = info.glyph,
-            title = C.Combo(layer, info.glyph, 18) .. "   " .. (layer == "base" and "" or (C.LAYER_LABELS[layer] .. " + ")) .. info.name,
+            title = hold and (C.Glyph(info.glyph, 18) .. "   Hold " .. info.name)
+                or (C.Combo(layer, info.glyph, 18) .. "   " .. (layer == "base" and "" or (C.LAYER_LABELS[layer] .. " + ")) .. info.name),
             entry = function(l)
                 local action = ns.Keys.Get(key, l)
                 if action then
@@ -230,7 +241,7 @@ local function Target()
                     if not runs then entry.dim = true end
                     return entry
                 end
-                local game = GameBinding(key, l)
+                local game = l ~= "hold" and GameBinding(key, l)
                 if not game then return nil end
                 -- (the game's command through WoW Helper: a note without it)
                 local _, note = ns.Keys.Runs(key, l)
@@ -284,8 +295,8 @@ local function HasCursor() return GetCursorInfo and GetCursorInfo() ~= nil end
 -- Drop what the cursor holds on the selected target, on the layer shown
 local function DropOnTarget()
     local target = Target()
-    if not (target and HasCursor() and target.editable(Layer())) then return false end
-    target.drop(Layer())
+    if not (target and HasCursor() and target.editable(EditLayer())) then return false end
+    target.drop(EditLayer())
     Refresh()
     return true
 end
@@ -505,15 +516,18 @@ end
 
 local function OpenPicker()
     local target = Target()
-    if not target or not target.editable(Layer()) or not ns.Picker then return end
-    local layer = Layer()
+    if not target or not target.editable(EditLayer()) or not ns.Picker then return end
+    local layer = EditLayer()
     local entry = target.entry(layer)
     ns.Picker.Open({
         title = "Choose · " .. (target.kind == "zone"
             and ((T.GESTURE_LABELS[tpZone] or T.ZoneLabel(tpZone, T.Grid(TouchSettings(), TouchSettings().mode))) .. " · " .. C.LAYER_LABELS[layer])
+            or layer == "hold" and ("Hold " .. C.BUTTON_BY_ID[selected.id].name)
             or (C.LAYER_LABELS[layer] .. " + " .. (selected.kind == "slot" and C.SLOTS[selected.slot].name or C.BUTTON_BY_ID[selected.id].name))),
-        -- (a Blizzard binding needs a key of its own: not a bar slot, nor a touchpad zone)
-        accepts = (target.kind == "slot" or target.kind == "zone") and T.SLOT_ACCEPTS or (target.kind == "key" and T.KEY_ACCEPTS or T.ACCEPTS),
+        -- (a Blizzard binding needs a key of its own: not a bar slot, nor a touchpad zone; a
+        -- Hold is itself held: no Talk)
+        accepts = (target.kind == "slot" or target.kind == "zone") and T.SLOT_ACCEPTS
+            or (target.kind == "key" and layer ~= "hold" and T.KEY_ACCEPTS or T.ACCEPTS),
         current = entry and entry.own and entry.action or nil,
         onPick = function(action)
             -- (the same spell again: its rank stays as chosen)
@@ -551,7 +565,7 @@ local function BuildEditor(card)
     ed.choose = S.NewButton(ed, "Choose", 60, -40, 84, OpenPicker, nil, 11, 24)
     ed.clear = S.NewButton(ed, "Clear", 148, -40, 54, function()
         local target = Target()
-        if target and target.editable(Layer()) then target.clear(Layer()); Refresh() end
+        if target and target.editable(EditLayer()) then target.clear(EditLayer()); Refresh() end
     end, nil, 11, 24)
     ed.pickup = S.NewButton(ed, "Pick up", 206, -40, W - 206, function()
         local storage = selected.kind == "slot" and Storage(Layer(), selected.slot)
@@ -564,7 +578,7 @@ local function BuildEditor(card)
 end
 
 local function RefreshEditor(target)
-    local ed, layer = ui.ed, Layer()
+    local ed, layer = ui.ed, EditLayer()
     local entry = target.entry(layer)
     local editable = target.editable(layer) and not (entry and entry.fixed)
     if entry and entry.icon then
@@ -650,10 +664,10 @@ local function Row(index)
     r.name = S.Text(r, "", 110, -13, W - 108, 12, S.GOLD)
     r.name:SetWordWrap(false)
     r:RegisterForClicks("LeftButtonUp")
-    r:SetScript("OnClick", function(self) selectedLayer = self.layer; Refresh() end)
+    r:SetScript("OnClick", function(self) PickRow(self.layer); Refresh() end)
     -- (double-click: Choose for that layer)
     r:SetScript("OnDoubleClick", function(self)
-        selectedLayer = self.layer
+        PickRow(self.layer)
         Refresh()
         OpenPicker()
     end)
@@ -662,16 +676,19 @@ local function Row(index)
 end
 
 -- The target on every layer, from y down
+local HOLD_ROWS = { "base", "lt", "rt", "both", "hold" }
 local function RefreshRows(target, y, glyph)
     ui.layersTitle:ClearAllPoints()
     ui.layersTitle:SetPoint("TOPLEFT", ui.card, "TOPLEFT", 12, y)
     ui.layersTitle:Show()
-    local layer = Layer()
-    for index, l in ipairs(C.LAYERS) do
+    local layer = EditLayer()
+    -- (a pad key: its Hold under the layers)
+    local slots = target.kind == "key" and HOLD_ROWS or C.LAYERS
+    for index, l in ipairs(slots) do
         local r = Row(index)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", ui.card, "TOPLEFT", 10, y - 18 - (index - 1) * 40)
-        r.combo:SetText(C.Combo(l, glyph, 16))
+        r.combo:SetText(l == "hold" and (C.Glyph(glyph, 16) .. " Hold") or C.Combo(l, glyph, 16))
         local entry = target.entry(l)
         if entry and entry.icon then
             SetIcon(r.icon, entry.icon, entry.atlas)
@@ -933,7 +950,7 @@ local function Build(frame, header)
         local glyphs = C.Combo(layer, nil, 14)
         local label = layer == "base" and "Base" or glyphs
         ui.layers[layer] = S.Segment(header, label, x, -3, widths[i], function()
-            selectedLayer = layer
+            PickRow(layer)
             Refresh()
         end, 12, 28)
         S.Tooltip(ui.layers[layer], C.LAYER_LABELS[layer])
