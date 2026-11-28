@@ -1296,7 +1296,7 @@ do
     eq(w.trig, K.DecodeTrigRow(K.EncodeTrigRow(wild.trig)), "wild trig")
     eq(w.spell, K.DecodeSpellRow(K.EncodeSpellRow(wild.spell)), "wild spell")
     eq(w.map, K.DecodeMapRow(K.EncodeMapRow(wild.map)), "wild map")
-    assert(w.hold == 9 and w.light == nil and w.node == nil and w.check == false, "wild: hold capped at 9, no rows")
+    assert(w.hold == 10 and w.light == nil and w.node == nil and w.check == false, "wild: hold capped at 10 (Talk), no rows")
     -- malformed: a head cell off, a cell short, a value past 7
     local c = K.EncodeCompact(zero); c[2] = { 0, 7, 7 }
     assert(select(2, K.DecodeCompact(c)) == "marker", "marker")
