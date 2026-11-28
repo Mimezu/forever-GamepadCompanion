@@ -105,6 +105,9 @@ IsIndoors
 IsKeyDown
 IsMetaKeyDown
 IsMounted
+IsMouselooking
+IsGamePadCursorControlEnabled
+IsGamePadFreelookEnabled
 IsMouseButtonDown
 IsOutdoors
 IsPassiveSpell

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.83.1 (2026-11-28)
+
+- A probe for WoW Helper's node hovers: the game's cursor modes while you move, kept in the saved settings (reads only)
+
 ## 0.83.0 (2026-11-28)
 
 - **Addons** in Choose: our own addons' main windows (Companion Journal, My journal, Halo, Frame Gambit, BindCards...) on a pad key, a zone, a gesture or a bar slot, as their slash command. Name and icon from the addon. Loaded addons only. MimezuAddons.lua, the same list as Halo's

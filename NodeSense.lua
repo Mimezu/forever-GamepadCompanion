@@ -729,4 +729,50 @@ function S.Command(rest)
 end
 
 local driver = CreateFrame("Frame")
-driver:SetScript("OnUpdate", function() Step() end)
+driver:SetScript("OnUpdate", function()
+    Step()
+    if S.CursorProbe then S.CursorProbe() end
+end)
+
+-- Cursor probe (2026-11-28, for a while): what the game does with the cursor while you move.
+-- WoW Helper's node hovers while riding found the cursor back at the screen's centre a frame
+-- after it was put on a minimap dot; this tells which mode does that. It only reads: on every
+-- change, and each second while you move, one line in GamepadCompanionTraceDB.cursor (UTC time,
+-- as the helper's log): moving, mounted, mouse look, the pad's cursor and free look, the game's
+-- three pad cursor settings, and the cursor where the game has it.
+do
+    local function Get(fn, ...)
+        if type(fn) ~= "function" then return nil end
+        local ok, v = pcall(fn, ...)
+        if ok then return v end
+    end
+    local function B(v)
+        if v == nil then return "-" end
+        return v and "1" or "0"
+    end
+    local function CVar(name)
+        local v = Get(C_CVar and C_CVar.GetCVar, name)
+        if v == nil then v = Get(GetCVar, name) end
+        return v ~= nil and tostring(v) or "-"
+    end
+    local lastState, nextAt, checkAt = nil, 0, 0
+    function S.CursorProbe()
+        local now = Get(GetTime) or 0
+        if now < checkAt then return end
+        checkAt = now + 0.1
+        local moving = (Get(GetUnitSpeed, "player") or 0) > 0
+        local state = ("move %s mounted %s mlook %s padcursor %s freelook %s sticks %s centering %s autoenable %s"):format(
+            B(moving), B(Get(IsMounted)), B(Get(IsMouselooking)), B(Get(IsGamePadCursorControlEnabled)),
+            B(Get(IsGamePadFreelookEnabled)), CVar("GamePadCursorAutoDisableSticks"),
+            CVar("GamePadCursorCentering"), CVar("GamePadCursorAutoEnable"))
+        if state == lastState and not (moving and now >= nextAt) then return end
+        lastState, nextAt = state, now + 1
+        local ok, x, y = pcall(GetCursorPosition)
+        local at = ok and x and ("%d,%d"):format(x, y) or "-"
+        if type(GamepadCompanionTraceDB) ~= "table" then GamepadCompanionTraceDB = {} end
+        local t = GamepadCompanionTraceDB
+        t.cursor = type(t.cursor) == "table" and t.cursor or {}
+        t.cursor[#t.cursor + 1] = ("%s %s cursor %s"):format(Get(date, "!%H:%M:%S") or "-", state, at)
+        while #t.cursor > 400 do table.remove(t.cursor, 1) end
+    end
+end
