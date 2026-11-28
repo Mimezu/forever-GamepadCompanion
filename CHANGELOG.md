@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.83.0 (2026-11-28)
+
+- **Addons** in Choose: our own addons' main windows (Companion Journal, My journal, Halo, Frame Gambit, BindCards...) on a pad key, a zone, a gesture or a bar slot, as their slash command. Name and icon from the addon. Loaded addons only. MimezuAddons.lua, the same list as Halo's
+
 ## 0.82.3 (2026-11-28)
 
 - Fixed: letting go of the ping wheel on a pad key also sent that key's own ping. A tap sends it, held the wheel only

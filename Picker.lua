@@ -142,6 +142,15 @@ local function Windows(from)
     return list
 end
 
+-- Our own addons, those loaded (MimezuAddons.lua)
+local function LoadedAddons()
+    local lib, list = rawget(_G, "MimezuAddons"), {}
+    for _, w in ipairs(T.ADDONS) do
+        if lib and lib.Loaded(lib.Get(w.addon)) then list[#list + 1] = w end
+    end
+    return list
+end
+
 -- Blizzard's gamepad functions, run as bindings (not on bar slots); WoW Helper's holds
 -- (Talk) only where a key can be held (accepts.hold: pad keys)
 local function Gamepad(accepts)
@@ -218,6 +227,10 @@ local function Categories()
     end
     if accepts.window then cats[#cats + 1] = { key = "windows", label = "Windows", list = Windows(), group = "More" } end
     if accepts.window then cats[#cats + 1] = { key = "markers", label = "Markers", list = Windows(T.MARKS), group = "More" } end
+    if accepts.window then
+        local addons = Windows(LoadedAddons())
+        if #addons > 0 then cats[#cats + 1] = { key = "addons", label = "Addons", list = addons, group = "More" } end
+    end
     if accepts.window and #T.CHAT > 0 then cats[#cats + 1] = { key = "chat", label = "Chat", list = Windows(T.CHAT), group = "More" } end
     if accepts.bind then cats[#cats + 1] = { key = "gamepad", label = "Gamepad", list = Gamepad(accepts), group = "More" } end
     if accepts.text then cats[#cats + 1] = { key = "text", label = "Typed macro", text = true, group = "More" } end

@@ -684,8 +684,17 @@ local Chat = rawget(_G, "MimezuChat")   -- (loaded first in the .toc; absent in 
 for _, p in ipairs(type(Chat) == "table" and Chat.PICKS or {}) do
     T.CHAT[#T.CHAT + 1] = { key = "chat_" .. p.key, label = p.label, icon = p.icon, macro = Chat.Macro(p.key) }
 end
+-- Our own addons' main windows: MimezuAddons.lua, the same list as Halo's Addons slices. Each
+-- runs the addon's slash command, as typed. "window:addon_<key>"; Choose lists the loaded ones
+T.ADDONS = {}
+local Addons = rawget(_G, "MimezuAddons")   -- (loaded first in the .toc; absent in tests that leave it out)
+for _, e in ipairs(type(Addons) == "table" and Addons.LIST or {}) do
+    T.ADDONS[#T.ADDONS + 1] = { key = "addon_" .. e.key, addon = e.key, label = Addons.Label(e), icon = Addons.Icon(e),
+        atlas = Addons.Atlas(e), macro = Addons.Macro(e.key) }
+end
 T.WINDOW_BY_KEY = {}
 for _, w in ipairs(T.WINDOWS) do T.WINDOW_BY_KEY[w.key] = w end
+for _, w in ipairs(T.ADDONS) do T.WINDOW_BY_KEY[w.key] = w end
 for _, w in ipairs(T.MARKS) do T.WINDOW_BY_KEY[w.key] = w end
 for _, w in ipairs(T.CHAT) do T.WINDOW_BY_KEY[w.key] = w end
 -- (World Map, removed: Forever's map is Quests & Map)
