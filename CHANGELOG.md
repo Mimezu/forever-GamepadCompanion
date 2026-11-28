@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.80.1 (2026-11-28)
+
+- Mining on R2 works: the client says the soft-interact vein doesn't exist (`UnitExists` false) while it names it; the vein is now read without that check.
+
 ## 0.80.0 (2026-11-28)
 
 - **Mining on R2** (Setup › Fishing › Mining, on). A vein in front of you (the game's soft target, one of NodeSense's ores) binds R2 to Interact: R2 mines it as Square does. Out of combat, alive, on the ground, Mining known; a pole in hand and fishing keeps R2. The binding changes only out of combat and never mid-press (fishing's gate, shared now: `Sh.BindGate`), a secure state driver drops it the moment a fight starts, and the vein's prompt shows R2 (BobberPrompt). While R2 mines the trigger row carries the Pickaxe shape (22) on R2, a firm point partway down that gives with a click; WoW Helper plays the Strike (23), a short kick, at each swing of a mining cast it times. Nothing in the strip's format changed (`tests/fixtures/helperlink-mining-vectors.txt`).

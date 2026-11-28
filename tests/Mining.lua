@@ -23,7 +23,8 @@ local now = 100
 function GetTime() return now end
 function InCombatLockdown() return combat end
 function issecretvalue() return false end
-function UnitExists(u) return u == "softinteract" and soft ~= nil end
+-- (as the client answered in game, 2026-11-28: false for the soft-interact vein it names)
+function UnitExists() return false end
 function UnitIsGameObject(u) return u == "softinteract" and soft ~= nil and soft.object == true end
 function UnitName(u) return u == "softinteract" and soft and soft.name or nil end
 function UnitIsUnit(a, b) return a == b end

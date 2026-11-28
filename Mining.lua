@@ -69,9 +69,10 @@ function M.IsVein(unit)
     return M.Vein(Call(UnitName, unit)) ~= nil
 end
 
--- The vein in front now (the soft-interact target), or nil
+-- The vein in front now (the soft-interact target), or nil. (No UnitExists: in game it says
+-- false for the soft-interact vein whose name and game-object-ness it gives, 2026-11-28.)
 function M.Front()
-    if not (Call(UnitExists, "softinteract") and Call(UnitIsGameObject, "softinteract")) then return nil end
+    if not Call(UnitIsGameObject, "softinteract") then return nil end
     return M.Vein(Call(UnitName, "softinteract"))
 end
 
