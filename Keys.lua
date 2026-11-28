@@ -19,8 +19,10 @@
 -- A key's Hold (with WoW Helper): pressed bare, Base waits for the release, a tap, as a ping
 -- does; held KEY_HOLD s, WoW Helper holds the Hold's chord as long as the key is (1-3 a
 -- gamepad function; 4-9 a Halo ring's own key "CLICK HaloButton:p<id>", or our click x<n>
--- running its macro) and the release runs nothing of ours. A tap's chord pick (Base a gamepad
--- function, or the key's own command) is held for a tap at the release.
+-- running its macro). The snippet runs nothing on such a press: at the release, if the Hold
+-- never fired, WoW Helper taps Base's chord (a gamepad function, the key's own command, or our
+-- click y<n> running Base's macro). Not Alt-Ctrl-Shift: WoW Helper lets go of them 30 ms into
+-- a chord, only the digit stays down.
 -- The helper reads the hold cells (HelperLink K.Hold) and holds the chord
 -- ALT-CTRL-SHIFT-<n>, bound here once: a gamepad function never goes on a pad
 -- key that shares it with other actions.
@@ -39,6 +41,8 @@ for _, key in ipairs(Keys.KEYS) do ALLOWED[key] = true end
 for i, key in ipairs(ORDER) do CLICK_NAME[key] = "p" .. i end
 -- (a Hold's own click: x<n>, n the key's place in ORDER)
 local function HoldName(key) return "x" .. CLICK_NAME[key]:sub(2) end
+-- (and Base's, a macro, on a key with a Hold: y<n>)
+local function TapName(key) return "y" .. CLICK_NAME[key]:sub(2) end
 -- The settings' slots of a key: the layers, then its Hold
 Keys.SLOTS = { "base", "lt", "rt", "both", "hold" }
 local KEY_OF = {}         -- click name -> pad key
@@ -61,6 +65,7 @@ local used = 0            -- macro attributes set last time
 local pending, loaded, helperBound = false, false, false
 local holding             -- the click name whose press holds a chord
 local holdChord = {}      -- click name -> its Hold's chord n
+local tapChord = {}       -- click name -> Base's chord n, tapped at a tap's release (key with a Hold)
 local tapKey, tapPick     -- a key with a Hold, down bare: its click name, Base's chord n
 local listeners = {}
 
@@ -71,8 +76,9 @@ click name ("p6"); attributes, set out of combat:
 The pick is read at the press and kept for its release, so the action runs on
 the half the game's key-down setting says, with the layer of the press.
   gpc-wheel-<id>      true: a ping, run on the release unless the wheel is held
-  gpc-hold-<p>        true: the key has a Hold. Pressed bare (gpc-tap-<p> till the
-                      release), Base runs on the release unless the Hold's chord is held
+  gpc-hold-<p>        true: the key has a Hold (with WoW Helper). Pressed bare (gpc-tap-<p>
+                      till the release), the snippet runs nothing: PostClick sends the
+                      tap's or the Hold's chord
 gpc-down / gpc-up: the key of the last press / release, for PostClick. ]]
 Keys.SNIPPET = [[
     local pick = "gpc-pick-" .. button
@@ -83,7 +89,9 @@ Keys.SNIPPET = [[
         local tapped = self:GetAttribute(tap)
         self:SetAttribute(pick, nil)
         self:SetAttribute(tap, nil)
-        if id and (tapped or self:GetAttribute("gpc-wheel-" .. id)) then
+        -- (a key with a Hold: the tap or the Hold is WoW Helper's chord, sent from PostClick)
+        if tapped then return "none" end
+        if id and self:GetAttribute("gpc-wheel-" .. id) then
             if IsAltKeyDown() and IsControlKeyDown() and IsShiftKeyDown() then return false end
             self:SetAttribute("useOnKeyDown", false)
         else
@@ -105,18 +113,17 @@ Keys.SNIPPET = [[
     self:SetAttribute("gpc-layer", layer)
     local tapped = layer == "base" and self:GetAttribute("gpc-hold-" .. button) or nil
     self:SetAttribute(tap, tapped)
+    if tapped then
+        -- (nothing of the snippet's: "none" runs nothing, and PostClick still sees the press)
+        self:SetAttribute(pick, nil)
+        return "none"
+    end
     if id == nil or id == "none" then
-        if tapped then
-            -- (nothing on a tap: the press still counts, for the Hold)
-            self:SetAttribute(pick, "none")
-            self:SetAttribute("useOnKeyDown", false)
-            return "none"
-        end
         self:SetAttribute(pick, nil)
         return false
     end
     self:SetAttribute(pick, id)
-    if tapped or self:GetAttribute("gpc-wheel-" .. id) then
+    if self:GetAttribute("gpc-wheel-" .. id) then
         self:SetAttribute("useOnKeyDown", false)
     else
         self:SetAttribute("useOnKeyDown", nil)
@@ -185,20 +192,16 @@ local function Wait(name, chord, delay)
     wheelKey, wheelAt, wheelChord, wheelDelay, since = name, Now(), chord, delay, 0
     watch:SetScript("OnUpdate", Watch)
 end
--- WoW Helper's chord down right now (Alt, Ctrl and Shift: only it holds all three)
-local function ChordDown()
-    return IsAltKeyDown and IsAltKeyDown() and IsControlKeyDown() and IsShiftKeyDown() and true or false
-end
 button:HookScript("PostClick", function(self, _, down)
     if down then
         local name = self:GetAttribute("gpc-down")
         local pick = name and self:GetAttribute("gpc-pick-" .. name)
         local n = type(pick) == "string" and tonumber(pick:match("^h(%d+)$"))
         if name and self:GetAttribute("gpc-tap-" .. name) then
-            -- (a Hold: its chord once held KEY_HOLD s; Base on the release, a tap)
+            -- (a Hold: its chord once held KEY_HOLD s; else Base's chord tapped at the release)
             if holding or wheelKey then Release() end
-            tapKey, tapPick = name, n
-            if HelperOn() and holdChord[name] then Wait(name, holdChord[name], Keys.KEY_HOLD) end
+            tapKey, tapPick = name, tapChord[name]
+            if holdChord[name] then Wait(name, holdChord[name], Keys.KEY_HOLD) end
         elseif pick and self:GetAttribute("gpc-wheel-" .. pick) and HelperOn() then
             -- (a ping: the wheel once held WHEEL_HOLD s; a chord another key holds let go)
             if holding then Release() end
@@ -210,16 +213,11 @@ button:HookScript("PostClick", function(self, _, down)
             if K and K.Hold then K.Hold(n) end
         end
     elseif tapKey and self:GetAttribute("gpc-up") == tapKey then
-        local n = tapPick
-        -- (held: the Hold's chord down, let go with the key; the snippet ran nothing)
-        if ChordDown() then Release(); return end
-        -- (a tap: a Hold the helper hasn't pressed yet is dropped; Base's chord, a tap of it)
-        local K = ns.HelperLink
-        local held = holding
-        holding = nil
+        -- (held: the Hold's chord let go with the key. Else a tap: Base's chord, a tap of it)
+        local n, held = tapPick, holding
         Release()
-        if held and K and K.Hold then K.Hold(0, true) end
-        if n and HelperOn() and K and K.Hold then K.Hold(n); K.Hold(0) end
+        local K = ns.HelperLink
+        if not held and n and K and K.Hold then K.Hold(n); K.Hold(0) end
     elseif wheelKey and self:GetAttribute("gpc-up") == wheelKey then
         Release()
     elseif holding and self:GetAttribute("gpc-up") == holding then
@@ -361,6 +359,8 @@ local function ChordPick(command)
     if Keys.HELPER[command] then return "h" .. Keys.HELPER[command] end
     for _, n in ipairs(Keys.GAME_CHORDS) do if gameChord[n] == command then return "h" .. n end end
 end
+-- A command's chord n, or nil
+local function ChordOf(command) return tonumber((ChordPick(command) or ""):match("^h(%d+)$")) end
 
 -- One owner's binding on key: in place when it holds one (newest on the key)
 local function Write(kind, key, command)
@@ -410,10 +410,18 @@ function Keys.Apply()
             needed[#needed + 1] = c
         end
     end
-    -- (each Hold not a gamepad function: its command on a chord 4-9)
-    local holdCommand = {}
+    -- (each Hold not a gamepad function: its command on a chord 4-9; its key's Base, a macro,
+    -- too: our y<n> click, tapped at the release. Without WoW Helper: no Hold at all)
+    local holdCommand, tapCommand = {}, {}
+    local helper = HelperOn()
     for _, key in ipairs(Keys.KEYS) do
-        local action = want[key] == "click" and Keys.Get(key, "hold")
+        local action = helper and want[key] == "click" and Keys.Get(key, "hold")
+        local base = action and Keys.Get(key, "base")
+        if base and not T.BindingOf(base) and not T.HoldOf(base) and T.MacroText(base, Sh.lookup) then
+            local c = "CLICK " .. Keys.BUTTON .. ":" .. TapName(key)
+            tapCommand[key] = c
+            needed[#needed + 1] = c
+        end
         if action and not T.BindingOf(action) then
             local ring = action:match("^halo:(%d+)$")
             local c
@@ -462,20 +470,31 @@ function Keys.Apply()
             if layer == "base" then basePick[key] = id end
             button:SetAttribute("gpc-" .. name .. "-" .. layer, id)
         end
-        -- The Hold: its chord, and our x<n> click's macro when it runs one
-        local action, x = Keys.Get(key, "hold"), HoldName(key)
-        local chord, macro
-        if want[key] == "click" and action then
+        -- The Hold: its chord, and our x<n> click's macro when it runs one; Base's chord for a
+        -- tap (a macro: our y<n> click's)
+        local action, x, y = Keys.Get(key, "hold"), HoldName(key), TapName(key)
+        local chord, macro, tap, tapMacro
+        if helper and want[key] == "click" and action then
             local binding = T.BindingOf(action)
             if binding then chord = Keys.HELPER[binding]
-            elseif holdCommand[key] then chord = tonumber((ChordPick(holdCommand[key]) or ""):match("^h(%d+)$")) end
+            elseif holdCommand[key] then chord = ChordOf(holdCommand[key]) end
             if chord and holdCommand[key] == "CLICK " .. Keys.BUTTON .. ":" .. x then macro = T.MacroText(action, Sh.lookup) end
         end
-        holdChord[name] = chord
+        if chord then
+            if tapCommand[key] then
+                tap = ChordOf(tapCommand[key])
+                tapMacro = tap and T.MacroText(Keys.Get(key, "base"), Sh.lookup)
+            else
+                tap = tonumber((basePick[key] or ""):match("^h(%d)$"))
+            end
+        end
+        holdChord[name], tapChord[name] = chord, tap
         button:SetAttribute("gpc-hold-" .. name, chord and true or nil)
-        button:SetAttribute("*type-" .. x, macro and "macro" or nil)
-        button:SetAttribute("*macrotext-" .. x, macro)
-        button:SetAttribute("gpc-" .. x .. "-base", macro and x or nil)
+        for click, text in pairs({ [x] = macro or false, [y] = tapMacro or false }) do
+            button:SetAttribute("*type-" .. click, text and "macro" or nil)
+            button:SetAttribute("*macrotext-" .. click, text or nil)
+            button:SetAttribute("gpc-" .. click .. "-base", text and click or nil)
+        end
     end
     for i = n + 1, used do
         button:SetAttribute("*type-k" .. i, nil)

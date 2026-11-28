@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.82.2 (2026-11-28)
+
+- Fixed: letting go of a Hold also ran the key's tap (Options: Blizzard's menu after the ring). The tap now runs only when the Hold never did
+
 ## 0.82.1 (2026-11-28)
 
 - Controller: L1 / R1 show only their Base row (Blizzard's target bars; no layers, no Hold)

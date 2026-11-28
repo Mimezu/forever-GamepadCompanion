@@ -1909,6 +1909,8 @@ function K.SetEnabled(on)
         dirty = true
     end
     K.Refresh()
+    -- (pad keys with a Hold: theirs only with the link)
+    if ns.Keys and ns.Keys.Apply then ns.Keys.Apply() end
     if ns.Lights and ns.Lights.LinkChanged then ns.Lights.LinkChanged() end
     -- the triggers: the stack's current ones again (its resolution has not changed)
     if ns.TriggerStack and ns.TriggerStack.LinkChanged then ns.TriggerStack.LinkChanged() end

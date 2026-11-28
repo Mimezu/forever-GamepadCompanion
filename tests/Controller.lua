@@ -1098,25 +1098,36 @@ do
     eq(Keys.Runs("PADFORWARD", "hold"), true, "with WoW Helper: runs")
     Holds()
     -- tap: Radial at the release
-    eq(Down(), "h2", "Base: Radial's chord")
-    eq(kb:GetAttribute("useOnKeyDown"), false, "not on the press")
+    eq(Down(), "none", "the press: nothing of the snippet's")
     Tick(0.1)
     eq(Holds(), "", "a tap: nothing held on the press")
-    eq(Up(), "h2", "the tap's release")
+    eq(Up(), "none", "the tap's release: nothing of the snippet's")
     eq(Holds(), "2,0", "a tap of chord 2: Radial")
     check(watch.scripts.OnUpdate == nil, "not watched after")
-    -- hold: the ring, as long as the key is
+    -- hold: the ring, as long as the key is; the release never taps (WoW Helper lets go of
+    -- Alt-Ctrl-Shift 30 ms into a chord: only the digit stays down)
     Down()
     Tick(0.1); eq(Holds(), "", "not yet")
     Tick(0.2); eq(Holds(), tostring(ring), "held: the ring's chord")
-    mods = true
-    eq(Up(), false, "the release with the chord held: nothing of ours")
-    mods = false
-    eq(Holds(), "0", "let go")
-    -- held, but let go before WoW Helper pressed it: a tap
+    eq(Up(), "none", "the release: nothing of the snippet's")
+    eq(Holds(), "0", "let go, no Radial")
+    -- held a moment past KEY_HOLD: still a Hold, never the tap too
     Down(); Tick(0.3); Holds()
-    eq(Up(), "h2", "let go at once: still a tap")
-    eq(Holds(), "0,2,0", "the ring dropped, Radial tapped")
+    Up()
+    eq(Holds(), "0", "let go at once: the Hold only")
+    -- Base a macro: our y click on a chord, tapped
+    check(Keys.Set("PADFORWARD", "base", "text:/dance"), "Options: a macro")
+    local y = ChordOf("CLICK GamepadCompanionKeys:y6")
+    check(y ~= nil and y ~= ring, "y6 on its own chord")
+    eq(kb:GetAttribute("*macrotext-y6"), "/dance", "y6 runs Base's macro")
+    eq(keySnippet(kb, "y6", true), "y6", "the chord's click picks y6")
+    keySnippet(kb, "y6", false)
+    Down(); Tick(0.1); Up()
+    eq(Holds(), y .. ",0", "a tap: y6's chord")
+    Down(); Tick(0.3); Up()
+    eq(Holds(), ring .. ",0", "held: the ring only")
+    check(Keys.Set("PADFORWARD", "base", "bind:radial"), "Options: Radial again")
+    eq(kb:GetAttribute("*macrotext-y6"), nil, "y6 cleared")
     -- a macro Hold: our own x click on a chord
     check(Keys.Set("PADFORWARD", "hold", "text:/wave"), "Hold: a macro")
     local x = ChordOf("CLICK GamepadCompanionKeys:x6")
@@ -1154,11 +1165,12 @@ do
     -- without WoW Helper: taps only
     local data = WowHelperData
     WowHelperData = {}
+    Keys.Apply()
     eq(select(2, Keys.Runs("PADFORWARD", "hold")), "needs WoW Helper", "no helper: said")
-    Down(); Tick(0.3)
-    eq(Holds(), "", "no helper: no Hold")
-    Up()
+    eq(kb:GetAttribute("gpc-hold-p6"), nil, "no helper: no Hold")
     WowHelperData = data
+    Keys.Apply()
+    eq(kb:GetAttribute("gpc-hold-p6"), true, "the helper back: the Hold")
     -- the card: a Hold row under the layers
     ui.buttons.options.scripts.OnClick(ui.buttons.options)
     eq(ui.rows[5].name.text, "Focus UI", "card: the Hold row")
