@@ -287,6 +287,14 @@ world.combat = true
 event("PLAYER_REGEN_DISABLED")
 fk:Add("combat", nil, { feel = 0.5 })
 ok(fv == 0.5, "L2-10: In combat 50 %: at once")
+-- Default with a way back (every kind's: the stack cards' Default): the list as shipped, Undo
+-- restores it; nothing to undo once it is as shipped
+local undo, still = fk:DefaultUndo()
+ok(type(undo) == "function" and still() == true and #fk:Rows() == 0, "DefaultUndo: as shipped, still untouched")
+undo()
+ok(#fk:Rows() == 1 and fk:Rows()[1].condition == "combat" and fv == 0.5, "Undo: the row back, the stack worked out again")
+ok(not still(), "changed since: the offer is stale")
+ok(fk:DefaultUndo(fk:Rows()[1].id) == nil, "a row with no Recommended: nothing to undo")
 world.combat = false
 event("PLAYER_REGEN_ENABLED")
 

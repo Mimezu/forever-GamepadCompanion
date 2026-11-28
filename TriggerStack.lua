@@ -463,13 +463,7 @@ function TS.Trying() return trying and trying.id or nil end
 -- since), or nil when nothing changed.
 function TS.Default(id)
     if not kind then return nil end
-    kind:Rows()   -- (the list as it shows: Recommended ones shipped since included)
-    local snap = kind:Snapshot()
-    kind:Default(id)
-    kind:Rows()
-    local after = St.Sig(kind:Snapshot())
-    if after == St.Sig(snap) then return nil end
-    return function() kind:Restore(snap) end, function() return St.Sig(kind:Snapshot()) == after end
+    return kind:DefaultUndo(id)
 end
 
 -- Stop (every kind's): a Try ends now, the stack's triggers back

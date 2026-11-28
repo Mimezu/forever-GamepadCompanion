@@ -1108,8 +1108,43 @@ do
         ns.Shell.Refresh()
     end
     assert(M.trigOtherwise.pick.label.text == "Free", "Otherwise: free")
+    -- Moments › Feel › States: the Triggers card itself (ui.StackCard), one plate (the strength)
+    -- across both columns; the grip drags, no Up / Down; Otherwise · Full
     M.SetKind("feel")
     assert(M.browser.current ~= "triggers", "back to the moments")
+    do
+        local Hu = ns.Hush
+        Hu.kind:Default()
+        M.browser.Select("states")
+        ns.Shell.Refresh()
+        local FS = M.feelStates
+        assert(FS and FS.spec and FS.pool and FS.drag and M.trigStack.spec, "both lists are stack cards")
+        assert(#FS.spec.plates == 1 and #M.trigStack.spec.plates == 2, "Feel one plate, Triggers two")
+        local first = FS.pool[1]
+        assert(first:IsShown() and first.label.text:find("Hush", 1, true) and first.pick.label.text == "30%", "Hush 30 % on top")
+        assert(not first.up and not first.down and first.grip, "the grip, no Up / Down")
+        assert(#first.plates == 1 and first.plates[1] == first.pick and first.pick2 == nil, "one plate")
+        assert(first.pick.w == 170 * 2 + 4 and first.pick.x == FS.otherwise.pick.points[1][4], "the plate spans both columns, like Otherwise")
+        assert(FS.otherwise.pick.label.text == "Full" and FS.otherwise.sub.text == "Now", "Otherwise: full, nothing quieter now")
+        -- the drag: the third row dropped on top, saved
+        local cursorY = 0
+        GetCursorPosition = function() return 0, cursorY end
+        local mouseDown = IsMouseButtonDown
+        IsMouseButtonDown = function() return true end
+        local third = FS.pool[3]
+        local id = third.key
+        third.scripts.OnDragStart(third)
+        assert(FS.drag.row == third and FS.drag.ghost:IsShown(), "picked up")
+        cursorY = -40
+        FS.drag.ticker.scripts.OnUpdate(FS.drag.ticker, 0)
+        assert(FS.drag.slot == 1, "over the first row")
+        third.scripts.OnDragStop(third)
+        assert(Hu.kind:Rows()[1].id == id and FS.pool[1].key == id, "dropped on top, saved, shown")
+        Hu.kind:Default()
+        GetCursorPosition = nil
+        IsMouseButtonDown = mouseDown
+        ns.Shell.Refresh()
+    end
     io.write("PASS: pages: an event Off from its grid, Edit and Back, light by mark (effect, colour, Default), sounds, jump, Setup\n")
 end
 

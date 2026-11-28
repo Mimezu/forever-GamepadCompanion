@@ -824,7 +824,7 @@ end
 
 -- A percentage's operator, then its threshold: the reaction's own condition (part nil) or one
 -- of its requirements (each its own: L10)
-local function PickPercent(anchor, row, part)
+local function PickPercent(anchor, row, part, stack)
     local St = ns.Stack
     local cond = part or row.condition
     local cur = part and St.ReqParams(row, part) or { operator = row.operator, threshold = row.threshold }
@@ -835,24 +835,24 @@ local function PickPercent(anchor, row, part)
         for v = 10, 90, 5 do th[#th + 1] = { key = v, label = v .. "%" } end
         HUI.Popup(anchor, St.Label(cond), th, cur.threshold, function(v)
             if part then St.SetReqParams(row, part, op, v) else row.operator, row.threshold = op, v end
-            St.Refresh(true)
+            if stack then stack:Refresh(true) else St.Refresh(true) end
             Refresh()
         end, 6, 64)
     end, 3, 120)
 end
 
 -- The words clicked: the percentage parts of a reaction (one: straight to it; more: which)
-local function PickPercentPart(anchor, row)
+local function PickPercentPart(anchor, row, stack)
     local St = ns.Stack
     local parts = {}
     if St.IsPercentage(row.condition) then parts[#parts + 1] = { key = "", label = St.Label(row.condition) } end
     for _, q in ipairs(row.requirements or {}) do
         if St.IsPercentage(q) then parts[#parts + 1] = { key = q, label = St.Label(q) } end
     end
-    if #parts == 1 then return PickPercent(anchor, row, parts[1].key ~= "" and parts[1].key or nil) end
+    if #parts == 1 then return PickPercent(anchor, row, parts[1].key ~= "" and parts[1].key or nil, stack) end
     if #parts > 1 then
         HUI.Popup(anchor, St.Words(row), parts, nil, function(k)
-            PickPercent(anchor, row, k ~= "" and k or nil)
+            PickPercent(anchor, row, k ~= "" and k or nil, stack)
         end, 1, 200)
     end
 end
@@ -952,7 +952,7 @@ function ui.PlaceList(card, rows, offset, shown, otherwise, below)
     end
 end
 
--- one reaction row; o = { kind = fn -> the stack kind, pick = fn(anchor, id), try = fn(id) | nil, default = fn(id) }
+-- one light reaction row; o = { kind = fn -> the stack kind, pick = fn(anchor, id), try = fn(id) | nil, default = fn(id) }
 local function StateRow(card, cw, i, o)
     local r
     local function key() return r.key end
@@ -1023,7 +1023,7 @@ local function StateRow(card, cw, i, o)
         local _, y = GetCursorPosition()
         local scale = card:GetEffectiveScale() or 1
         local top = card:GetTop() or 0
-        local n = math.floor(((top - 38) - y / scale) / STATE_STEP) + 1 + (o.offset and o.offset() or sts.offset)
+        local n = math.floor(((top - 38) - y / scale) / STATE_STEP) + 1 + sts.offset
         if o.kind():MoveTo(key(), n) then Refresh() end
     end)
     S.Tooltip(r, "Reorder reaction", "First match wins")
@@ -1113,92 +1113,7 @@ function ui.BuildStates(panel, cw)
     T("Wait", 432, "wait", 5)
 end
 
--- Feel (Hush.lua): the same list, each reaction a strength (× every feel), Otherwise full
-local fsts = { offset = 0, pool = {} }
 local function FK() return ns.Hush.kind end
-local function PickStrength(anchor, id)
-    local row = FK():Row(id)
-    if not row then return end
-    local list = {}
-    for v = 0, 100, 10 do list[#list + 1] = { key = v / 100, label = v .. "%" } end
-    HUI.Popup(anchor, ns.Stack.Words(row), list, row.feel, function(v)
-        row.feel = v
-        FK():Refresh(true)
-        Refresh()
-    end, 4, 70)
-end
-
-function ui.BuildFeelStates(panel, cw)
-    local card = S.Card(panel, "States", 0, 0, cw, PH)
-    ui.feelStates = card
-    S.Text(card, "First match wins", 120, -12, 320, 11, DIM)
-    S.NewButton(card, "+ Add reaction", cw - 216, -8, 124, function(self)
-        HUI.Popup(self, "Add a reaction", ConditionEntries(nil, nil, "feel"), nil, function(c)
-            FK():Add(c, nil, { feel = 0.5 })
-            fsts.offset = 0
-            Say(ns.Stack.Label(c) .. ": added on top")
-            Refresh()
-        end, 3, 200)
-    end, nil, 11, 24)
-    ui.feelDefault = S.NewButton(card, "Default", cw - 84, -8, 72, function() ui.ListDefault(FK(), "Feel states") end, nil, 11, 24)
-    -- Hush here too (Off / On / When resting): the pad's ring reaches it (L2-4)
-    ui.feelHush = S.NewButton(card, "Hush", cw - 316, -8, 92, function(self)
-        local Hu = ns.Hush
-        local cur = Hu.Manual() and "on" or (Hu.Auto() and "resting" or "off")
-        HUI.Popup(self, "Hush", { { key = "off", label = "Off" }, { key = "on", label = "On" },
-            { key = "resting", label = "When resting" } }, cur, function(k)
-            Hu.Set(k == "on")
-            Hu.SetAuto(k == "resting")
-            Say(k == "on" and "Hush" or (k == "resting" and "Hush when resting" or "Hush off"))
-            Refresh()
-        end, 3, 140)
-    end, nil, 11, 24)
-    local FEEL = { kind = FK, pick = PickStrength, default = function(id) FK():Default(id) end, offset = function() return fsts.offset end }
-    for i = 1, STATE_ROWS do fsts.pool[i] = StateRow(card, cw, i, FEEL) end
-    card:EnableMouseWheel(true)
-    card:SetScript("OnMouseWheel", function(_, d)
-        fsts.offset = math.max(0, fsts.offset - d)
-        Refresh()
-    end)
-    local o = HUI.MomentRow(card, -38 - STATE_ROWS * STATE_STEP, cw, nil, "Otherwise", function() end, nil, "Full")
-    o.icon:Hide()
-    o.pick:SetEnabled(false)
-    o.teal = o:CreateTexture(nil, "BACKGROUND", nil, 2)
-    o.teal:SetAllPoints()
-    o.teal:SetColorTexture(TEAL[1], TEAL[2], TEAL[3], 0.16)
-    ui.feelOtherwise = o
-end
-
-function ui.RefreshFeelStates()
-    local St, stack = ns.Stack, FK()
-    local rows = stack:Rows()
-    fsts.offset = math.max(0, math.min(fsts.offset, #rows - STATE_ROWS))
-    local driving = stack:Driving()
-    for i, r in ipairs(fsts.pool) do
-        local row = rows[i + fsts.offset]
-        r:SetShown(row ~= nil)
-        if row then
-            r.key = row.id
-            local pct = math.floor((tonumber(row.feel) or 1) * 100 + 0.5) .. "%"
-            r:SetChoice(pct, nil, nil, row.on == false, nil, stack:IsDefault(row.id) or stack:Recommended(row.id) == nil)
-            r.label:SetText(St.Words(row))
-            r.sub:SetText(driving[row.id] and "Now" or (St.Matches(row) and "Matches" or ""))
-            r.teal:SetShown(driving[row.id] ~= nil)
-            r.on:SetChecked(row.on ~= false)
-            r.up:SetEnabled(i + fsts.offset > 1)
-            r.down:SetEnabled(i + fsts.offset < #rows)
-            r.req.label:SetText(row.requirements and ("+" .. #row.requirements) or "+")
-            r.default:SetShown(stack:Recommended(row.id) ~= nil)
-        end
-    end
-    ui.PlaceList(ui.feelStates, rows, fsts.offset, STATE_ROWS, ui.feelOtherwise)
-    local full = stack:Now().feel.row == nil
-    ui.feelOtherwise:SetChoice("Full", nil, full and "Now" or nil, false, nil, true)
-    ui.feelOtherwise.teal:SetShown(full)
-    ui.feelDefault:SetEnabled(not stack:IsDefault())
-    local Hu = ns.Hush
-    ui.feelHush.label:SetText(Hu.Manual() and "Hush: On" or (Hu.Auto() and "Hush: Resting" or "Hush: Off"))
-end
 
 function ui.RefreshStates(kind)
     local light = kind == "light"
@@ -1264,15 +1179,377 @@ function ui.RefreshStates(kind)
 end
 
 ---------------------------------------------------------------------------
--- Triggers: the same list on the triggers' stack (TriggerStack.lua). A row:
--- drag, On, + requirements, the condition's words (a percentage's operator on
--- a click), then each trigger's shape (R2 the hand, L2 the
--- body; Pass leaves it to the next match), Try, Default, x. The teal row
--- holds a trigger now.
+-- Stack cards: Triggers and the Feel States, one card (FrameGambit's
+-- reaction cards). A row, left to right: the grip (drag), On, + requirements,
+-- the condition's words (a percentage's operator on a click), its plates
+-- (Triggers: L2 the body, R2 the hand; Feel: the strength, one plate across
+-- both columns), Try, Default, ×; every control on the row's middle line.
+-- Otherwise last, never dragged; the teal row holds a channel now; the wheel
+-- scrolls the rest. spec:
+--   title, name (in messages), kind = fn -> the stack (Stack.lua's Kind)
+--   plates = { { words = fn(row) -> text, tip, body, pick = fn(anchor, id) } }, left to right
+--   otherwise = the Otherwise plate's word ("Free", "Full")
+--   try = fn(id) | nil; offer = the conditions offered (St.Offered's kind); fields = a new row's
+--   tail = fn(row, tail) -> tail | nil (a word of its own under the words)
+--   defaultTip, below (a note under Otherwise)
+--   refresh = fn(): the card's page refresh, every 0.25 s while it shows (the teal rows follow the game)
 ---------------------------------------------------------------------------
-local tgs = { offset = 0, pool = {} }
-local TG_ROWS = 11
+local TG = { GRIP = 4, ON = 16, REQ = 54, WORDS = 92, PLATE = 170 }
 
+local function RowY(slot) return -38 - (slot - 1) * STATE_STEP end
+
+-- "Now: R2, L2" (a kind with one channel: "Now")
+local function NowWords(stack, chs)
+    if #stack.spec.channels == 1 then return "Now" end
+    return "Now: " .. table.concat(chs, ", ")
+end
+
+-- The plates' x (L2, R2): the right one ends where MomentRow's plate did, before Try, Default, ×
+local function PlateX(r)
+    local r2 = r.plateRight - TG.PLATE
+    return r2 - 4 - TG.PLATE, r2
+end
+
+-- A row's words: one line on the middle, or two (a line under: Now, Matches, Old rule)
+local function PlaceWords(r, two)
+    r.label:ClearAllPoints()
+    r.sub:ClearAllPoints()
+    if two then r.label:SetPoint("TOPLEFT", TG.WORDS, -4) else r.label:SetPoint("LEFT", TG.WORDS, 0) end
+    r.sub:SetPoint("TOPLEFT", TG.WORDS, -22)
+    if r.words then
+        r.words:ClearAllPoints()
+        r.words:SetPoint("LEFT", r.label, "LEFT", -2, 0)
+    end
+    if r.changed then
+        r.changed:ClearAllPoints()
+        r.changed:SetPoint("RIGHT", r.label, "LEFT", -1, 0)
+    end
+end
+
+-- The drag (FrameGambit's reaction cards): a copy of the row follows the cursor, the row
+-- itself leaves its slot empty, the others close up around the slot it would land in; let go:
+-- the stack takes the new order, saved at once. Otherwise stays last. (card.drag: its state)
+local StackDrop
+
+local function DragShown(card) return math.min(STATE_ROWS, #card.spec.kind():Rows() - card.offset) end
+
+-- Every row but the dragged one in the order the drop would leave, the slot kept free
+local function DragLayout(card)
+    local drag = card.drag
+    local n, src, slot = DragShown(card), drag.src, drag.slot
+    local j = 1
+    for i = 1, n do
+        if i ~= src then
+            if j == slot then j = j + 1 end
+            local r = card.pool[i]
+            r:ClearAllPoints()
+            r:SetPoint("TOPLEFT", 10, RowY(j))
+            j = j + 1
+        end
+    end
+    drag.hole:ClearAllPoints()
+    drag.hole:SetPoint("TOPLEFT", 10, RowY(slot))
+end
+
+local function DragRestore(card)
+    for i, r in ipairs(card.pool) do
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 10, RowY(i))
+        r:SetAlpha(1)
+    end
+end
+
+local function DragCursor(card)
+    local x, y = GetCursorPosition()
+    local s = card:GetEffectiveScale() or 1
+    return x / s, y / s
+end
+
+local function DragUpdate(card)
+    local drag = card.drag
+    if not drag.row then return end
+    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return StackDrop(card) end
+    local x, y = DragCursor(card)
+    drag.ghost:ClearAllPoints()
+    drag.ghost:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x - drag.grabX, y + drag.grabY)
+    local top = card:GetTop() or 0
+    local slot = ns.Stack.DropSlot((top - 38) - y, STATE_STEP, STATE_ROWS, card.offset, #card.spec.kind():Rows())
+    if slot ~= drag.slot then
+        drag.slot = slot
+        DragLayout(card)
+    end
+end
+
+local function DragBuild(card, cw)
+    local drag = {}
+    card.drag = drag
+    local w = cw - 20
+    local g = CreateFrame("Frame", nil, card)
+    g:SetSize(w, STATE_STEP - 4)
+    g:SetFrameStrata("TOOLTIP")
+    g:EnableMouse(false)
+    local bg = g:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.16, 0.12, 0.07, 0.96)
+    local function Edge(a, b, horizontal)
+        local t = g:CreateTexture(nil, "BORDER")
+        t:SetColorTexture(TEAL[1], TEAL[2], TEAL[3], 0.9)
+        t:SetPoint(a); t:SetPoint(b)
+        if horizontal then t:SetHeight(1) else t:SetWidth(1) end
+    end
+    Edge("TOPLEFT", "TOPRIGHT", true); Edge("BOTTOMLEFT", "BOTTOMRIGHT", true)
+    Edge("TOPLEFT", "BOTTOMLEFT"); Edge("TOPRIGHT", "BOTTOMRIGHT")
+    S.Text(g, "::", TG.GRIP + 1, -12, 12, 13, DIM)
+    g.label = S.Text(g, "", TG.WORDS, -12, 200, 13, GOLD)
+    g.label:SetWordWrap(false)
+    local first = card.pool[1]
+    local l2 = PlateX(first)
+    g.label:SetWidth(l2 - 8 - TG.WORDS)
+    g.plates = {}
+    for i, p in ipairs(first.plates) do
+        g.plates[i] = S.Text(g, "", p.x + 8, -13, p.w - 14, 11, GOLD)
+        g.plates[i]:SetWordWrap(false)
+    end
+    g:Hide()
+    drag.ghost = g
+    -- (the slot it lands in)
+    local hole = CreateFrame("Frame", nil, card)
+    hole:SetSize(w, STATE_STEP - 4)
+    local t = hole:CreateTexture(nil, "BACKGROUND", nil, 3)
+    t:SetAllPoints()
+    t:SetColorTexture(TEAL[1], TEAL[2], TEAL[3], 0.1)
+    hole:Hide()
+    drag.hole = hole
+    drag.ticker = CreateFrame("Frame", nil, card)
+    drag.ticker:Hide()
+    drag.ticker:SetScript("OnUpdate", function() DragUpdate(card) end)
+    -- (the card gone mid-drag: the order stays as it was)
+    card:HookScript("OnHide", function() StackDrop(card, true) end)
+end
+
+local function StackDrag(card, r)
+    local drag, stack = card.drag, card.spec.kind()
+    if drag.row or not r.key then return end
+    local _, src = stack:Row(r.key)
+    if not src then return end
+    HUI.HidePopup()
+    drag.row, drag.id, drag.src = r, r.key, src - card.offset
+    drag.slot = drag.src
+    local x, y = DragCursor(card)
+    drag.grabX = x - (r:GetLeft() or x)
+    drag.grabY = (r:GetTop() or y) - y
+    local g = drag.ghost
+    g.label:SetText(r.label:GetText() or "")
+    for i, p in ipairs(r.plates) do g.plates[i]:SetText(p.label:GetText() or "") end
+    r:SetAlpha(0)
+    g:Show()
+    drag.hole:Show()
+    drag.ticker:Show()
+    DragLayout(card)
+    DragUpdate(card)
+end
+
+-- Let go (cancel: back as it was)
+StackDrop = function(card, cancel)
+    local drag, stack = card.drag, card.spec.kind()
+    if not drag.row then return end
+    local id, src, slot = drag.id, drag.src, drag.slot
+    drag.row = nil
+    drag.ticker:Hide()
+    drag.ghost:Hide()
+    drag.hole:Hide()
+    DragRestore(card)
+    if not cancel and slot ~= src and stack:MoveTo(id, card.offset + slot) then
+        Say(ns.Stack.Words(stack:Row(id)) .. ": moved")
+    end
+    Refresh()
+end
+
+-- One reaction row (card.spec says what it holds)
+local function StackRow(card, cw, i)
+    local spec = card.spec
+    local function stack() return spec.kind() end
+    local plates = spec.plates
+    local r
+    local function key() return r.key end
+    r = HUI.MomentRow(card, RowY(i), cw, nil, "", function(anchor) plates[#plates].pick(anchor, key()) end,
+        spec.try and function() spec.try(key()) end or nil, nil, {
+        default = function()
+            -- (as it ships, and Undo for 5 s while nothing changed since)
+            local label = (r.label:GetText() or "") .. ": Recommended"
+            local undo, still = stack():DefaultUndo(key())
+            Refresh()
+            if undo then Shell.Offer(label, "Undo", function() undo(); Refresh() end, nil, still) end
+        end,
+        clear = function() stack():Remove(key()); Say("Removed"); Refresh() end,
+        quiet = true,
+        defaultTip = "Recommended",
+    })
+    r.icon:Hide()
+    -- the plates, their words from the left edge; one plate: across both columns
+    local l2, r2 = PlateX(r)
+    r.plates = {}
+    for j, p in ipairs(plates) do
+        local b = r.pick
+        if j < #plates then b = S.NewButton(r, "", 0, -5, TG.PLATE, function(self) p.pick(self, key()) end, nil, 11, 30) end
+        b.x = j == #plates and #plates > 1 and r2 or l2
+        b.w = #plates == 1 and (TG.PLATE * 2 + 4) or TG.PLATE
+        b:ClearAllPoints()
+        b:SetPoint("TOPLEFT", b.x, -5)
+        b:SetWidth(b.w)
+        b.label:ClearAllPoints()
+        b.label:SetPoint("LEFT", 8, 0)
+        b.label:SetPoint("RIGHT", -6, 0)
+        b.label:SetJustifyH("LEFT")
+        if p.tip then S.Tooltip(b, p.tip, p.body) end
+        r.plates[j] = b
+    end
+    r.pick2 = #plates > 1 and r.plates[1] or nil
+    r.teal = r:CreateTexture(nil, "BACKGROUND", nil, 2)
+    r.teal:SetAllPoints()
+    r.teal:SetColorTexture(TEAL[1], TEAL[2], TEAL[3], 0.16)
+    r.teal:Hide()
+    -- the grip: the whole row drags, from anywhere but its buttons
+    r.grip = S.Text(r, "::", TG.GRIP + 1, -12, 12, 13, DIM)
+    r:RegisterForDrag("LeftButton")
+    r:SetScript("OnDragStart", function(self) StackDrag(card, self) end)
+    r:SetScript("OnDragStop", function() StackDrop(card) end)
+    r:HookScript("OnEnter", function() r.grip:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) end)
+    r:HookScript("OnLeave", function() r.grip:SetTextColor(DIM[1], DIM[2], DIM[3]) end)
+    r.on = S.NewCheck(r, "", TG.ON, -7, function(self) stack():SetOn(key(), self:GetChecked() == true); Refresh() end, 0)
+    S.Tooltip(r.on, "On")
+    r.req = S.NewButton(r, "+", TG.REQ, -5, 30, function(self)
+        local row = stack():Row(key())
+        if not row then return end
+        HUI.Popup(self, "Add requirements · All must be true", ConditionEntries(row.condition, row), nil, function(c)
+            if not stack():RemoveRequirement(row.id, c) then
+                local ok, bad = stack():AddRequirement(row.id, c)
+                if not ok and bad then Say("Can't hold with " .. ns.Stack.Label(bad), true) end
+            end
+            Refresh()
+        end, 3, 200)
+    end, nil, 11, 30)
+    S.Tooltip(r.req, "Requirements", "All must be true")
+    local words = l2 - 8 - TG.WORDS
+    r.label:SetWidth(words)
+    r.sub:SetWidth(words)
+    r.words = CreateFrame("Button", nil, r)
+    r.words:SetSize(math.min(200, words), 18)
+    r.words:SetScript("OnClick", function(self)
+        local row = stack():Row(key())
+        if row then PickPercentPart(self, row, stack()) end
+    end)
+    r.words:RegisterForDrag("LeftButton")
+    r.words:SetScript("OnDragStart", function() StackDrag(card, r) end)
+    r.words:SetScript("OnDragStop", function() StackDrop(card) end)
+    PlaceWords(r, false)
+    return r
+end
+
+-- The card: its title band (First match wins, + Add reaction, Default), the rows, the drag,
+-- the wheel, Otherwise, a note under it
+local function StackCard(panel, cw, spec)
+    local card = S.Card(panel, spec.title, 0, 0, cw, PH)
+    card.spec, card.pool, card.offset = spec, {}, 0
+    card.note = S.Text(card, "First match wins", 120, -12, 320, 11, DIM)
+    card.add = S.NewButton(card, "+ Add reaction", cw - 216, -8, 124, function(self)
+        HUI.Popup(self, "Add a reaction", ConditionEntries(nil, nil, spec.offer), nil, function(c)
+            spec.kind():Add(c, nil, spec.fields)
+            card.offset = 0
+            Say(ns.Stack.Label(c) .. ": added on top")
+            Refresh()
+        end, 3, 200)
+    end, nil, 11, 24)
+    card.default = S.NewButton(card, "Default", cw - 84, -8, 72, function() ui.ListDefault(spec.kind(), spec.name) end, nil, 11, 24)
+    if spec.defaultTip then S.Tooltip(card.default, "Default", spec.defaultTip) end
+    for i = 1, STATE_ROWS do card.pool[i] = StackRow(card, cw, i) end
+    DragBuild(card, cw)
+    card:EnableMouseWheel(true)
+    card:SetScript("OnMouseWheel", function(_, d)
+        if card.drag.row then return end
+        card.offset = math.max(0, card.offset - d)
+        Refresh()
+    end)
+    -- Otherwise: one plate across both columns; never dragged
+    local o = HUI.MomentRow(card, RowY(STATE_ROWS + 1), cw, nil, "Otherwise", function() end, nil, spec.otherwise)
+    o.icon:Hide()
+    o.pick:SetEnabled(false)
+    local l2 = PlateX(card.pool[1])
+    o.pick:ClearAllPoints()
+    o.pick:SetPoint("TOPLEFT", l2, -5)
+    o.pick:SetWidth(TG.PLATE * 2 + 4)
+    o.pick.label:ClearAllPoints()
+    o.pick.label:SetPoint("LEFT", 8, 0)
+    o.pick.label:SetPoint("RIGHT", -6, 0)
+    o.label:SetWidth(l2 - 8 - TG.WORDS)
+    o.sub:SetWidth(l2 - 8 - TG.WORDS)
+    PlaceWords(o, false)
+    o.teal = o:CreateTexture(nil, "BACKGROUND", nil, 2)
+    o.teal:SetAllPoints()
+    o.teal:SetColorTexture(TEAL[1], TEAL[2], TEAL[3], 0.16)
+    card.otherwise = o
+    if spec.below then card.below = S.Text(card, spec.below, 12, RowY(STATE_ROWS + 2) - 8, cw - 24, 11, DIM) end
+    -- the teal rows follow the game while the list is open
+    local acc = 0
+    card:SetScript("OnUpdate", function(_, e)
+        acc = acc + (e or 0)
+        if acc < 0.25 then return end
+        acc = 0
+        if not card.drag.row then spec.refresh() end
+    end)
+    return card
+end
+ui.StackCard = StackCard
+
+-- The rows as the stack stands; returns how many are on, how many there are, and Now()
+local function RefreshStack(card)
+    local spec, St = card.spec, ns.Stack
+    local stack = spec.kind()
+    local rows = stack:Rows()
+    card.offset = math.max(0, math.min(card.offset, #rows - STATE_ROWS))
+    local driving = stack:Driving()
+    local on = 0
+    for _, row in ipairs(rows) do if row.on ~= false then on = on + 1 end end
+    local plates = spec.plates
+    for i, r in ipairs(card.pool) do
+        local row = rows[i + card.offset]
+        r:SetShown(row ~= nil)
+        if row then
+            r.key = row.id
+            local off = row.on == false
+            r:SetChoice(plates[#plates].words(row), nil, nil, off, nil, stack:IsDefault(row.id) or stack:Recommended(row.id) == nil)
+            for j = 1, #plates - 1 do
+                r.plates[j].label:SetText(plates[j].words(row))
+                r.plates[j].label:SetTextColor(r.pick.label:GetTextColor())
+            end
+            r.label:SetText(St.Words(row))
+            local chs = driving[row.id]
+            local tail = chs and NowWords(stack, chs) or (St.Matches(row) and "Matches" or "")
+            if spec.tail then tail = spec.tail(row, tail) end
+            r.sub:SetText(tail)
+            PlaceWords(r, tail ~= "")
+            r.teal:SetShown(chs ~= nil)
+            r.on:SetChecked(not off)
+            r.req.label:SetText(row.requirements and ("+" .. #row.requirements) or "+")
+        end
+    end
+    ui.PlaceList(card, rows, card.offset, STATE_ROWS, card.otherwise, card.below)
+    local now = stack:Now()
+    local free = {}
+    for _, ch in ipairs(stack.spec.channels) do if not now[ch].row then free[#free + 1] = ch end end
+    local o = card.otherwise
+    o:SetChoice(spec.otherwise, nil, #free > 0 and NowWords(stack, free) or nil, false, nil, true)
+    o.teal:SetShown(#free > 0)
+    PlaceWords(o, #free > 0)
+    card.default:SetEnabled(not stack:IsDefault())
+    return on, #rows, now
+end
+ui.RefreshStack = RefreshStack
+
+---------------------------------------------------------------------------
+-- Triggers: the stack card on the triggers' stack (TriggerStack.lua): each
+-- trigger's shape (R2 the hand, L2 the body; Pass leaves it to the next match)
+---------------------------------------------------------------------------
 local function TK() return ns.TriggerStack and ns.TriggerStack.kind end
 
 -- A trigger's shape: Pass, or a shape (then what it follows, if it can)
@@ -1306,307 +1583,34 @@ local function PickShape(anchor, id, ch)
     end, 3, 130)
 end
 
-local function PickTriggerPercent(anchor, row)
-    local St = ns.Stack
-    local ops = {}
-    for _, o in ipairs(St.OPERATORS) do ops[#ops + 1] = { key = o.id, label = o.label } end
-    HUI.Popup(anchor, St.Label(row.condition), ops, row.operator, function(op)
-        row.operator = op
-        local th = {}
-        for v = 10, 90, 5 do th[#th + 1] = { key = v, label = v .. "%" } end
-        HUI.Popup(anchor, St.Label(row.condition), th, row.threshold, function(v)
-            row.threshold = v
-            TK():Refresh(true)
-            Refresh()
-        end, 6, 64)
-    end, 3, 120)
-end
-
--- A row, left to right: the grip (drag: FrameGambit's cards), On, + requirements, the
--- condition's words; then L2, R2, Try, Default, x. Every control on the row's middle line.
-local TG = { GRIP = 4, ON = 16, REQ = 54, WORDS = 92, PLATE = 170 }
--- (the plates' x: Try, Default and x take the row's last 136 px, as MomentRow puts them)
-local function PlateX(cw)
-    local r2 = cw - 20 - 136 - TG.PLATE
-    return r2 - 4 - TG.PLATE, r2
-end
-
--- The drag (FrameGambit's reaction cards): a copy of the row follows the cursor, the row
--- itself leaves its slot empty, the others close up around the slot it would land in; let go:
--- the stack takes the new order, saved at once. Otherwise stays last.
-local drag = {}
-
-local function RowY(slot) return -38 - (slot - 1) * STATE_STEP end
-
-local function DragShown() return math.min(TG_ROWS, #TK():Rows() - tgs.offset) end
-
--- Every row but the dragged one in the order the drop would leave, the slot kept free
-local function DragLayout()
-    local n, src, slot = DragShown(), drag.src, drag.slot
-    local j = 1
-    for i = 1, n do
-        if i ~= src then
-            if j == slot then j = j + 1 end
-            local r = tgs.pool[i]
-            r:ClearAllPoints()
-            r:SetPoint("TOPLEFT", 10, RowY(j))
-            j = j + 1
-        end
-    end
-    drag.hole:ClearAllPoints()
-    drag.hole:SetPoint("TOPLEFT", 10, RowY(slot))
-end
-
-local function DragRestore()
-    for i, r in ipairs(tgs.pool) do
-        r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 10, RowY(i))
-        r:SetAlpha(1)
-    end
-end
-
-local function DragCursor()
-    local x, y = GetCursorPosition()
-    local s = drag.card:GetEffectiveScale() or 1
-    return x / s, y / s
-end
-
-local function DragUpdate()
-    if not drag.row then return end
-    if IsMouseButtonDown and not IsMouseButtonDown("LeftButton") then return ui.TriggerDrop() end
-    local x, y = DragCursor()
-    drag.ghost:ClearAllPoints()
-    drag.ghost:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", x - drag.grabX, y + drag.grabY)
-    local top = drag.card:GetTop() or 0
-    local slot = ns.Stack.DropSlot((top - 38) - y, STATE_STEP, TG_ROWS, tgs.offset, #TK():Rows())
-    if slot ~= drag.slot then
-        drag.slot = slot
-        DragLayout()
-    end
-end
-
-local function DragBuild(card, cw)
-    drag.card = card
-    local w = cw - 20
-    local g = CreateFrame("Frame", nil, card)
-    g:SetSize(w, STATE_STEP - 4)
-    g:SetFrameStrata("TOOLTIP")
-    g:EnableMouse(false)
-    local bg = g:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.16, 0.12, 0.07, 0.96)
-    local function Edge(a, b, horizontal)
-        local t = g:CreateTexture(nil, "BORDER")
-        t:SetColorTexture(TEAL[1], TEAL[2], TEAL[3], 0.9)
-        t:SetPoint(a); t:SetPoint(b)
-        if horizontal then t:SetHeight(1) else t:SetWidth(1) end
-    end
-    Edge("TOPLEFT", "TOPRIGHT", true); Edge("BOTTOMLEFT", "BOTTOMRIGHT", true)
-    Edge("TOPLEFT", "BOTTOMLEFT"); Edge("TOPRIGHT", "BOTTOMRIGHT")
-    S.Text(g, "::", TG.GRIP + 1, -12, 12, 13, DIM)
-    g.label = S.Text(g, "", TG.WORDS, -12, 200, 13, GOLD)
-    g.label:SetWordWrap(false)
-    local l2, r2 = PlateX(cw)
-    g.label:SetWidth(l2 - 8 - TG.WORDS)
-    g.l2 = S.Text(g, "", l2 + 8, -13, TG.PLATE - 14, 11, GOLD)
-    g.r2 = S.Text(g, "", r2 + 8, -13, TG.PLATE - 14, 11, GOLD)
-    g.l2:SetWordWrap(false); g.r2:SetWordWrap(false)
-    g:Hide()
-    drag.ghost = g
-    -- (the slot it lands in)
-    local hole = CreateFrame("Frame", nil, card)
-    hole:SetSize(w, STATE_STEP - 4)
-    local t = hole:CreateTexture(nil, "BACKGROUND", nil, 3)
-    t:SetAllPoints()
-    t:SetColorTexture(TEAL[1], TEAL[2], TEAL[3], 0.1)
-    hole:Hide()
-    drag.hole = hole
-    drag.ticker = CreateFrame("Frame", nil, card)
-    drag.ticker:Hide()
-    drag.ticker:SetScript("OnUpdate", DragUpdate)
-    -- (the card gone mid-drag: the order stays as it was)
-    card:HookScript("OnHide", function() ui.TriggerDrop(true) end)
-end
-
-function ui.TriggerDrag(r)
-    if drag.row or not r.key or not drag.card then return end
-    local _, src = TK():Row(r.key)
-    if not src then return end
-    HUI.HidePopup()
-    drag.row, drag.id, drag.src = r, r.key, src - tgs.offset
-    drag.slot = drag.src
-    local x, y = DragCursor()
-    drag.grabX = x - (r:GetLeft() or x)
-    drag.grabY = (r:GetTop() or y) - y
-    local g = drag.ghost
-    g.label:SetText(r.label:GetText() or "")
-    g.l2:SetText(r.pick2.label:GetText() or "")
-    g.r2:SetText(r.pick.label:GetText() or "")
-    r:SetAlpha(0)
-    g:Show()
-    drag.hole:Show()
-    drag.ticker:Show()
-    DragLayout()
-    DragUpdate()
-end
-
--- Let go (cancel: back as it was)
-function ui.TriggerDrop(cancel)
-    if not drag.row then return end
-    local id, src, slot = drag.id, drag.src, drag.slot
-    drag.row = nil
-    drag.ticker:Hide()
-    drag.ghost:Hide()
-    drag.hole:Hide()
-    DragRestore()
-    if not cancel and slot ~= src and TK():MoveTo(id, tgs.offset + slot) then
-        Say(ns.Stack.Words(TK():Row(id)) .. ": moved")
-    end
-    Refresh()
-end
-ui.triggerDrag = drag
-
--- A row's words: one line on the middle, or two (a line under: Now, Matches, Old rule)
-local function PlaceWords(r, two)
-    r.label:ClearAllPoints()
-    r.sub:ClearAllPoints()
-    if two then r.label:SetPoint("TOPLEFT", TG.WORDS, -4) else r.label:SetPoint("LEFT", TG.WORDS, 0) end
-    r.sub:SetPoint("TOPLEFT", TG.WORDS, -22)
-    if r.words then
-        r.words:ClearAllPoints()
-        r.words:SetPoint("LEFT", r.label, "LEFT", -2, 0)
-    end
-    if r.changed then
-        r.changed:ClearAllPoints()
-        r.changed:SetPoint("RIGHT", r.label, "LEFT", -1, 0)
-    end
-end
-
-local function TriggerRow(card, cw, i)
-    local r
-    local function key() return r.key end
-    r = HUI.MomentRow(card, RowY(i), cw, nil, "", function(anchor) PickShape(anchor, key(), "R2") end,
-        function()
-            if not (K and K.Enabled()) then return Say("Link is off: Setup", true) end
-            if ns.TriggerStack.Try(key()) then Say("Squeeze the trigger") end
-        end, nil, {
-        default = function()
-            local label = (r.label:GetText() or "") .. ": Recommended"
-            local undo, still = ns.TriggerStack.Default(key())
-            Refresh()
-            if undo then Shell.Offer(label, "Undo", function() undo(); Refresh() end, nil, still) end
-        end,
-        clear = function() TK():Remove(key()); Say("Removed"); Refresh() end,
-        quiet = true,
-        defaultTip = "Recommended",
-    })
-    r.kind = "trigger"
-    r.icon:Hide()
-    -- the plates: L2 (the body), then R2 (the hand), their words from the left edge
-    local l2, r2 = PlateX(cw)
-    r.pick:ClearAllPoints()
-    r.pick:SetPoint("TOPLEFT", r2, -5)
-    r.pick:SetWidth(TG.PLATE)
-    r.pick2 = S.NewButton(r, "", l2, -5, TG.PLATE, function(self) PickShape(self, key(), "L2") end, nil, 11, 30)
-    for _, p in ipairs({ r.pick, r.pick2 }) do
-        p.label:ClearAllPoints()
-        p.label:SetPoint("LEFT", 8, 0)
-        p.label:SetPoint("RIGHT", -6, 0)
-        p.label:SetJustifyH("LEFT")
-    end
-    S.Tooltip(r.pick, "R2", "The hand")
-    S.Tooltip(r.pick2, "L2", "The body")
-    r.teal = r:CreateTexture(nil, "BACKGROUND", nil, 2)
-    r.teal:SetAllPoints()
-    r.teal:SetColorTexture(TEAL[1], TEAL[2], TEAL[3], 0.16)
-    r.teal:Hide()
-    -- the grip: the whole row drags, from anywhere but its buttons
-    r.grip = S.Text(r, "::", TG.GRIP + 1, -12, 12, 13, DIM)
-    r:RegisterForDrag("LeftButton")
-    r:SetScript("OnDragStart", function(self) ui.TriggerDrag(self) end)
-    r:SetScript("OnDragStop", function() ui.TriggerDrop() end)
-    r:HookScript("OnEnter", function() r.grip:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) end)
-    r:HookScript("OnLeave", function() r.grip:SetTextColor(DIM[1], DIM[2], DIM[3]) end)
-    r.on = S.NewCheck(r, "", TG.ON, -7, function(self) TK():SetOn(key(), self:GetChecked() == true); Refresh() end, 0)
-    S.Tooltip(r.on, "On")
-    r.req = S.NewButton(r, "+", TG.REQ, -5, 30, function(self)
-        local row = TK():Row(key())
-        if not row then return end
-        HUI.Popup(self, "Add requirements · All must be true", ConditionEntries(row.condition, row), nil, function(c)
-            if not TK():RemoveRequirement(row.id, c) then
-                local ok, bad = TK():AddRequirement(row.id, c)
-                if not ok and bad then Say("Can't hold with " .. ns.Stack.Label(bad), true) end
-            end
-            Refresh()
-        end, 3, 200)
-    end, nil, 11, 30)
-    S.Tooltip(r.req, "Requirements", "All must be true")
-    local words = l2 - 8 - TG.WORDS
-    r.label:SetWidth(words)
-    r.sub:SetWidth(words)
-    r.words = CreateFrame("Button", nil, r)
-    r.words:SetSize(math.min(200, words), 18)
-    r.words:SetScript("OnClick", function(self)
-        local row = TK():Row(key())
-        if row and ns.Stack.IsPercentage(row.condition) then PickTriggerPercent(self, row) end
-    end)
-    r.words:RegisterForDrag("LeftButton")
-    r.words:SetScript("OnDragStart", function() ui.TriggerDrag(r) end)
-    r.words:SetScript("OnDragStop", function() ui.TriggerDrop() end)
-    PlaceWords(r, false)
-    return r
-end
-
 function ui.BuildTriggerStack(panel, cw)
-    local card = S.Card(panel, "Triggers", 0, 0, cw, PH)
-    ui.trigStack, ui.trigRows = card, tgs.pool
-    S.Text(card, "First match wins", 120, -12, 320, 11, DIM)
-    ui.trigAdd = S.NewButton(card, "+ Add reaction", cw - 216, -8, 124, function(self)
-        HUI.Popup(self, "Add a reaction", ConditionEntries(), nil, function(c)
-            TK():Add(c)
-            tgs.offset = 0
-            Say(ns.Stack.Label(c) .. ": added on top")
-            Refresh()
-        end, 3, 200)
-    end, nil, 11, 24)
-    ui.trigDefault = S.NewButton(card, "Default", cw - 84, -8, 72, function() ui.ListDefault(TK(), "Triggers") end, nil, 11, 24)
-    S.Tooltip(ui.trigDefault, "Default", "The Recommended reactions for your class")
-    for i = 1, TG_ROWS do tgs.pool[i] = TriggerRow(card, cw, i) end
-    DragBuild(card, cw)
-    card:EnableMouseWheel(true)
-    card:SetScript("OnMouseWheel", function(_, d)
-        if drag.row then return end
-        tgs.offset = math.max(0, tgs.offset - d)
-        Refresh()
-    end)
-    -- Otherwise: Free, one plate across the L2 and R2 columns; never dragged
-    local o = HUI.MomentRow(card, RowY(TG_ROWS + 1), cw, nil, "Otherwise", function() end, nil, "Free")
-    o.icon:Hide()
-    o.pick:SetEnabled(false)
-    local l2 = PlateX(cw)
-    o.pick:ClearAllPoints()
-    o.pick:SetPoint("TOPLEFT", l2, -5)
-    o.pick:SetWidth(TG.PLATE * 2 + 4)
-    o.pick.label:ClearAllPoints()
-    o.pick.label:SetPoint("LEFT", 8, 0)
-    o.pick.label:SetPoint("RIGHT", -6, 0)
-    o.label:SetWidth(l2 - 8 - TG.WORDS)
-    o.sub:SetWidth(l2 - 8 - TG.WORDS)
-    PlaceWords(o, false)
-    o.teal = o:CreateTexture(nil, "BACKGROUND", nil, 2)
-    o.teal:SetAllPoints()
-    o.teal:SetColorTexture(TEAL[1], TEAL[2], TEAL[3], 0.16)
-    ui.trigOtherwise = o
-    ui.trigShapes = S.Text(card, "Shapes: WoW Helper › Triggers", 12, RowY(TG_ROWS + 2) - 8, cw - 24, 11, DIM)
-    -- the teal rows follow the game while the list is open
-    local acc = 0
-    card:SetScript("OnUpdate", function(_, e)
-        acc = acc + (e or 0)
-        if acc < 0.25 then return end
-        acc = 0
-        if ui.kind == "trigger" and not drag.row then ui.RefreshTriggerStack("trigger") end
-    end)
+    local TS = ns.TriggerStack
+    local function Plate(ch, tip, body)
+        return { words = function(row) return ch .. " · " .. TS.Words(row[ch], true) end, tip = tip, body = body,
+            pick = function(anchor, id) PickShape(anchor, id, ch) end }
+    end
+    local card = StackCard(panel, cw, {
+        title = "Triggers", name = "Triggers", kind = TK,
+        plates = { Plate("L2", "L2", "The body"), Plate("R2", "R2", "The hand") },
+        otherwise = "Free",
+        try = function(id)
+            if not (K and K.Enabled()) then return Say("Link is off: Setup", true) end
+            if TS.Try(id) then Say("Squeeze the trigger") end
+        end,
+        tail = function(row, tail)
+            if TS.Trying() == row.id then tail = "Trying" end
+            -- (a rule moved from Setup's old list: told apart from the Recommended one)
+            if tail == "" and TS.IsOld(row) then tail = "Old rule" end
+            return tail
+        end,
+        defaultTip = "The Recommended reactions for your class",
+        below = "Shapes: WoW Helper › Triggers",
+        refresh = function() if ui.kind == "trigger" then ui.RefreshTriggerStack("trigger") end end,
+    })
+    ui.trigStack, ui.trigRows, ui.trigOtherwise = card, card.pool, card.otherwise
+    ui.triggerDrag = card.drag
 end
+function ui.TriggerDrop(cancel) return StackDrop(ui.trigStack, cancel) end
 
 function ui.RefreshTriggerStack(kind)
     local on = kind == "trigger"
@@ -1618,44 +1622,9 @@ function ui.RefreshTriggerStack(kind)
     if on and b.current ~= "triggers" then b.Select("triggers") end
     if not on and b.current == "triggers" then b.Select(GROUPS[1].key) end
     if not on then return end
-    local TS, St, stack = ns.TriggerStack, ns.Stack, TK()
-    local rows = stack:Rows()
-    tgs.offset = math.max(0, math.min(tgs.offset, #rows - TG_ROWS))
-    local driving = stack:Driving()
-    local count = 0
-    for _, row in ipairs(rows) do if row.on ~= false then count = count + 1 end end
-    for i, r in ipairs(tgs.pool) do
-        local n = i + tgs.offset
-        local row = rows[n]
-        r:SetShown(row ~= nil)
-        if row then
-            r.key = row.id
-            local off = row.on == false
-            r:SetChoice("R2 · " .. TS.Words(row.R2, true), nil, nil, off, nil, stack:IsDefault(row.id) or stack:Recommended(row.id) == nil)
-            r.pick2.label:SetText("L2 · " .. TS.Words(row.L2, true))
-            r.pick2.label:SetTextColor(r.pick.label:GetTextColor())
-            r.label:SetText(St.Words(row))
-            local chs = driving[row.id]
-            local tail = chs and ("Now: " .. table.concat(chs, ", ")) or (St.Matches(row) and "Matches" or "")
-            if TS.Trying() == row.id then tail = "Trying" end
-            -- (a rule moved from Setup's old list: told apart from the Recommended one)
-            if tail == "" and TS.IsOld(row) then tail = "Old rule" end
-            r.sub:SetText(tail)
-            PlaceWords(r, tail ~= "")
-            r.teal:SetShown(chs ~= nil)
-            r.on:SetChecked(not off)
-            r.req.label:SetText(row.requirements and ("+" .. #row.requirements) or "+")
-        end
-    end
-    ui.PlaceList(ui.trigStack, rows, tgs.offset, TG_ROWS, ui.trigOtherwise, ui.trigShapes)
-    local now = stack:Now()
-    local free = {}
-    for _, ch in ipairs(TS.CHANNELS) do if not now[ch].row then free[#free + 1] = ch end end
-    ui.trigOtherwise:SetChoice("Free", nil, #free > 0 and ("Now: " .. table.concat(free, ", ")) or nil, false, nil, true)
-    ui.trigOtherwise.teal:SetShown(#free > 0)
-    PlaceWords(ui.trigOtherwise, #free > 0)
-    ui.trigDefault:SetEnabled(not stack:IsDefault())
-    if btn then btn.count:SetText(count .. "/" .. #rows) end
+    local TS = ns.TriggerStack
+    local count, n, now = RefreshStack(ui.trigStack)
+    if btn then btn.count:SetText(count .. "/" .. n) end
     if ui.trigNow then
         local function word(ch)
             local v = now[ch].value
@@ -1666,6 +1635,51 @@ function ui.RefreshTriggerStack(kind)
         ui.trigNow.R2:SetText(word("R2"))
         ui.trigNow.L2:SetText(word("L2"))
     end
+end
+
+---------------------------------------------------------------------------
+-- Feel (Hush.lua): the stack card on the feel's stack, each reaction a
+-- strength (× every feel), Otherwise full; Hush in the title band
+---------------------------------------------------------------------------
+local function PickStrength(anchor, id)
+    local row = FK():Row(id)
+    if not row then return end
+    local list = {}
+    for v = 0, 100, 10 do list[#list + 1] = { key = v / 100, label = v .. "%" } end
+    HUI.Popup(anchor, ns.Stack.Words(row), list, row.feel, function(v)
+        row.feel = v
+        FK():Refresh(true)
+        Refresh()
+    end, 4, 70)
+end
+
+function ui.BuildFeelStates(panel, cw)
+    local card = StackCard(panel, cw, {
+        title = "States", name = "Feel states", kind = FK, offer = "feel", fields = { feel = 0.5 },
+        plates = { { words = function(row) return math.floor((tonumber(row.feel) or 1) * 100 + 0.5) .. "%" end,
+            tip = "Strength", pick = PickStrength } },
+        otherwise = "Full",
+        refresh = function() if ui.kind == "feel" then ui.RefreshFeelStates() end end,
+    })
+    ui.feelStates = card
+    -- Hush here too (Off / On / When resting): the pad's ring reaches it (L2-4)
+    ui.feelHush = S.NewButton(card, "Hush", cw - 316, -8, 92, function(self)
+        local Hu = ns.Hush
+        local cur = Hu.Manual() and "on" or (Hu.Auto() and "resting" or "off")
+        HUI.Popup(self, "Hush", { { key = "off", label = "Off" }, { key = "on", label = "On" },
+            { key = "resting", label = "When resting" } }, cur, function(k)
+            Hu.Set(k == "on")
+            Hu.SetAuto(k == "resting")
+            Say(k == "on" and "Hush" or (k == "resting" and "Hush when resting" or "Hush off"))
+            Refresh()
+        end, 3, 140)
+    end, nil, 11, 24)
+end
+
+function ui.RefreshFeelStates()
+    RefreshStack(ui.feelStates)
+    local Hu = ns.Hush
+    ui.feelHush.label:SetText(Hu.Manual() and "Hush: On" or (Hu.Auto() and "Hush: Resting" or "Hush: Off"))
 end
 
 ---------------------------------------------------------------------------

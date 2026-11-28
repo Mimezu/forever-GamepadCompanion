@@ -569,6 +569,18 @@ function Kind:Default(id)
     Changed(self)
 end
 
+-- Default with a way back: one Recommended reaction (id) or everything as shipped. Returns
+-- undo(), still() (true while nothing changed since), or nil when nothing changed
+function Kind:DefaultUndo(id)
+    self:Rows()   -- (the list as it shows: Recommended ones shipped since included)
+    local snap = self:Snapshot()
+    self:Default(id)
+    self:Rows()
+    local after = Sig(self:Snapshot())
+    if after == Sig(snap) then return nil end
+    return function() self:Restore(snap) end, function() return Sig(self:Snapshot()) == after end
+end
+
 local function Equal(a, b)
     if type(a) ~= type(b) then return false end
     if type(a) ~= "table" then return a == b end

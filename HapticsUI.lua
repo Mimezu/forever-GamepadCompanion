@@ -323,6 +323,7 @@ function HUI.MomentRow(parent, y, width, icon, label, onPick, onTry, tip, opts)
         x = x - 6
         plateW = 200
     end
+    r.plateRight = x   -- (where the plate ends: a row with plates of its own puts them there)
     x = x - plateW
     r.pick = S.NewButton(r, "", x, -5, plateW, nil, nil, 11, 30)
     r.pick.icon = r.pick:CreateTexture(nil, "OVERLAY")
