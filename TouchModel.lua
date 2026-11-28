@@ -804,9 +804,16 @@ T.BINDINGS = {
     { key = "focus", label = "Focus UI", binding = "TOGGLEUIFOCUS", icon = "Interface\\Icons\\Spell_Holy_MindVision" },
     { key = "radial", label = "Radial", binding = "OPENRADIAL", icon = "Interface\\Icons\\INV_Misc_Gear_01" },
     { key = "ping", label = "Ping wheel", binding = "TOGGLEPINGSYSTEM", icon = "Interface\\Icons\\Ability_Hunter_MarkedForDeath" },
+    -- (no binding: WoW Helper's own hold. While the key is held the strip's hold value says 10
+    -- and WoW Helper records the microphone; the release puts your words in chat, RP Voice's
+    -- way. Pad keys only: a hold)
+    { key = "talk", label = "Talk", hold = 10, icon = "Interface\\Icons\\Ability_Warrior_BattleShout" },
 }
 T.BINDING_BY_KEY = {}
 for _, b in ipairs(T.BINDINGS) do T.BINDING_BY_KEY[b.key] = b end
+-- Pad keys take everything, and WoW Helper's holds (Talk)
+T.KEY_ACCEPTS = { hold = true }
+for kind, on in pairs(T.ACCEPTS) do T.KEY_ACCEPTS[kind] = on end
 
 -- A ping whose pad key, held, opens the game's ping wheel (Keys.lua)
 function T.HoldsWheel(action)
@@ -820,6 +827,13 @@ function T.BindingOf(action)
     if type(action) ~= "string" then return nil end
     local b = T.BINDING_BY_KEY[action:match("^bind:(.+)$") or ""]
     return b and b.binding or nil
+end
+
+-- The hold value WoW Helper acts on itself while the key is held (Talk: 10), or nil
+function T.HoldOf(action)
+    if type(action) ~= "string" then return nil end
+    local b = T.BINDING_BY_KEY[action:match("^bind:(.+)$") or ""]
+    return b and b.hold or nil
 end
 
 -- The name of the character macro a bar slot runs an action through (16

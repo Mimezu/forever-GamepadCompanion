@@ -10,7 +10,8 @@
 -- from GetGamePadState and picks that layer's action:
 --   k<n>   a macro of ours
 --   h<n>   a WoW Helper chord, held while the key is: 1 Focus UI, 2 Radial,
---          3 Ping wheel; 4-9 the key's own game command (Base empty)
+--          3 Ping wheel; 4-9 the key's own game command (Base empty); 10 Talk
+--          (no chord: WoW Helper itself records the microphone while it is held)
 --   none   nothing
 -- A ping (T.HoldsWheel) runs on the release: a tap sends it; held WHEEL_HOLD s, WoW Helper
 -- holds chord 3 (the game's ping wheel, as Blizzard's own ping key) and the release sends
@@ -118,6 +119,11 @@ local function HelperOn()
     local K = ns.HelperLink
     return K and K.HoldCellsOn and K.HoldCellsOn() or false
 end
+-- (Talk: WoW Helper says it takes the hold value 10)
+local function TalkOn()
+    local K = ns.HelperLink
+    return K and K.TalkOn and K.TalkOn() or false
+end
 local function Now() return GetTime and GetTime() or 0 end
 local function Release()
     wheelKey = nil
@@ -151,7 +157,7 @@ button:HookScript("PostClick", function(self, _, down)
     if down then
         local name = self:GetAttribute("gpc-down")
         local pick = name and self:GetAttribute("gpc-pick-" .. name)
-        local n = type(pick) == "string" and tonumber(pick:match("^h(%d)$"))
+        local n = type(pick) == "string" and tonumber(pick:match("^h(%d+)$"))
         if pick and self:GetAttribute("gpc-wheel-" .. pick) and HelperOn() then
             -- (a ping: the wheel once held WHEEL_HOLD s; a chord another key holds let go)
             if holding then Release() end
@@ -245,6 +251,7 @@ function Keys.Runs(key, layer)
         return false
     end
     if T.BindingOf(action) and bound[key] == "click" and not HelperOn() then return false, "needs WoW Helper" end
+    if T.HoldOf(action) and not TalkOn() then return false, "needs WoW Helper" end
     return true
 end
 
@@ -350,9 +357,11 @@ function Keys.Apply()
             local id
             local action = Keys.Get(key, layer)
             if want[key] == "click" then
-                local binding = T.BindingOf(action)
+                local binding, hold = T.BindingOf(action), T.HoldOf(action)
                 if binding then
                     id = ChordPick(binding) or "none"
+                elseif hold then
+                    id = "h" .. hold
                 elseif action then
                     local macro = T.MacroText(action, Sh.lookup)
                     if macro then

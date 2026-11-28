@@ -1005,6 +1005,20 @@ do
     assert(K.hold == 6, "and stays held")
     K.Hold(12)
     assert(K.hold == 0, "out of range: 0")
+    -- (10, Talk: drawn only once WoW Helper says it takes it)
+    K.Hold(10)
+    assert(K.hold == 0, "Talk, WoW Helper without it: 0")
+    WowHelperData = { holdCells = 1, talk = 1 }
+    assert(K.TalkOn(), "WoW Helper takes Talk")
+    K.Hold(10)
+    assert(K.hold == 10, "Talk drawn")
+    local c = K.HoldCells(10)
+    assert(near(c[1][1], 160) and near(c[1][2], 95) and near(c[1][3], 90), "cell A for Talk")
+    assert(near(c[2][1], 95) and near(c[2][2], 160) and near(c[2][3], 165), "cell B for Talk")
+    for _ = 1, 5 do K.HoldTick() end
+    K.Hold(0)
+    assert(K.hold == 0, "let go")
+    WowHelperData = { holdCells = 1 }
     -- (the link turned off: let go)
     K.Hold(7)
     K.SetEnabled(false)
@@ -1119,7 +1133,18 @@ do
             node = math.floor(flags / 16) % 2 == 1 and randNodes(rand(2) == 1) or nil,
             goblin = math.floor(flags / 32) % 2 == 1 and randGoblin() or nil,
             world = math.floor(flags / 64) % 2 == 1 and randWorld() or nil,
-            hold = rand(10), check = rand(2) == 1 }
+            hold = rand(11), check = rand(2) == 1 }
+    end
+    -- (Talk, the hold value 10, in both headers)
+    for _, flags in ipairs({ 0, 32 }) do
+        local parts = randParts(flags)
+        parts.hold = 10
+        local back = assert(K.DecodeCompact(K.EncodeCompact(parts)))
+        assert(back.hold == 10, "compact: Talk read back (flags " .. flags .. ")")
+    end
+    do
+        local cells = K.EncodeCompact({ state = randV2(), hold = 11 })
+        assert(assert(K.DecodeCompact(cells)).hold == 10, "past Talk: clamped")
     end
     -- the rows' own decoders, on the rows' own cells: what the compact line must give back
     local function own(parts)

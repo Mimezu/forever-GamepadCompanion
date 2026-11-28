@@ -20,6 +20,7 @@ One model for what Companion puts on a pad key, and how it reads L2 / R2.
 | --- | --- | --- |
 | L3 R3 Create Options PS Mute | Keys.lua `GamepadCompanionKeyBinds` (click), `GamepadCompanionKeyNative` (a Blizzard function) | no action: the game's own. Only a Blizzard function on Base: that function on the key. Else one secure click per key, written in place only when the settings change; the snippet picks the layer at the press: a macro (k<n>), a WoW Helper chord (h<n>), or none |
 | Alt-Ctrl-Shift-1..9 | Keys.lua `GamepadCompanionHelperChords` (1-3), `GamepadCompanionGameChords` (4-9) | WoW Helper's keys, held while the hold cells say n: 1 Focus UI, 2 Radial, 3 Ping wheel (bound once at login); 4-9 a key's own game command when its Base is empty |
+| (no key) hold value 10 | Keys.lua pick `h10` (`bind:talk`, TouchModel `hold`) | Talk: WoW Helper records the microphone while the pad key is held, never presses a key (its docs/VOICE.md). Drawn only when `WowHelperData.talk = 1` |
 | Touchpad PADBACK / PAD6, 8 prefixes | Touchpad.lua `binds` | always the zones' secure click; a 0.5 s watcher and Sh.Claim take it back |
 | R2 with a pole in hand | Fishing.lua `owner` | cast / catch; changed only with R2 up |
 | PAD3 at the bank | BankMove.lua | while the bank is open |

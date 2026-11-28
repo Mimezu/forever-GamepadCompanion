@@ -415,8 +415,8 @@ do
         pick(); ui.choose.scripts.OnClick(ui.choose); ns.PickerWindow():Hide()
     end
     ns.Picker.Open = open
-    check(#asked == 2 and asked[1] == ns.TouchModel.SLOT_ACCEPTS and asked[2] == ns.TouchModel.ACCEPTS,
-        "slot: no bindings; button: every kind")
+    check(#asked == 2 and asked[1] == ns.TouchModel.SLOT_ACCEPTS and asked[2] == ns.TouchModel.KEY_ACCEPTS,
+        "slot: no bindings; button: every kind and WoW Helper's holds")
     check(not ns.TouchModel.SLOT_ACCEPTS.bind and ns.TouchModel.SLOT_ACCEPTS.window, "slot set: all but bind")
     for _, file in ipairs({ "ControllerWindow.lua", "GesturesPage.lua", "Touchpad.lua", "Keys.lua" }) do
         local f = assert(io.open(root .. "/" .. file)); local src = f:read("*a"); f:close()
@@ -563,7 +563,13 @@ do
     for _, cat in ipairs(pui.categories) do
         if cat.key == "gamepad" then for _, e in ipairs(cat.list) do names[#names + 1] = e.name .. "=" .. e.action end end
     end
-    eq(table.concat(names, ","), "Focus UI=bind:focus,Radial=bind:radial,Ping wheel=bind:ping", "Gamepad: Focus UI, Radial, Ping wheel")
+    eq(table.concat(names, ","), "Focus UI=bind:focus,Radial=bind:radial,Ping wheel=bind:ping,Talk=bind:talk", "Gamepad: Focus UI, Radial, Ping wheel, Talk")
+    -- (a gesture, a zone: no Talk, nothing to hold there)
+    names = {}
+    for _, cat in ipairs(ns.Picker.Categories({ accepts = ns.TouchModel.ACCEPTS })) do
+        if cat.key == "gamepad" then for _, e in ipairs(cat.list) do names[#names + 1] = e.name end end
+    end
+    eq(table.concat(names, ","), "Focus UI,Radial,Ping wheel", "Gamepad without holds: no Talk")
 end
 pui.cats.halo.scripts.OnClick(pui.cats.halo)
 eq(pui.tiles[1].entry.name, "Utility", "Halo rings of this character")
@@ -881,6 +887,54 @@ do
     eq(Holds(), "", "no hold, no release: a macro key changes nothing")
     Reset("PADSYSTEM"); Reset("PADFORWARD"); Reset("PAD5")
     bindings.PAD5 = nil
+end
+
+-- Talk on a pad key: WoW Helper's own hold value 10 (no chord of the game), held while the key
+-- is; drawn only once WoW Helper says it takes Talk (WowHelperData.talk)
+do
+    Reset("PADSOCIAL")
+    HL.Hold(0); for _ = 1, 3 do HL.HoldTick() end   -- (a let-go of the block above still waiting its frames)
+    local data = WowHelperData
+    WowHelperData = { holdCells = 1 }
+    check(Keys.Set("PADSOCIAL", "base", "bind:talk"), "Create: Talk")
+    eq(Running("PADSOCIAL"), CLICK_CREATE, "Create: our click, never a native binding")
+    eq(kb:GetAttribute("gpc-p5-base"), "h10", "Base: the hold value 10")
+    eq(Running(CHORD .. "10"), nil, "no chord of the game for it")
+    local runs, note = Keys.Runs("PADSOCIAL", "base")
+    check(runs == false and note == "needs WoW Helper", "an older WoW Helper: needs WoW Helper")
+    Holds()
+    local _, id = PressKey("PADSOCIAL")
+    eq(id, "h10", "the pick")
+    eq(Holds(), "10,0", "asked of the link")
+    check(HL.hold == 0, "but not drawn: that helper reads 0-9")
+    WowHelperData = { holdCells = 1, talk = 1 }
+    check(Keys.Runs("PADSOCIAL", "base") == true, "WoW Helper takes Talk: runs")
+    Holds()
+    check(Half("PADSOCIAL", true), "Create down")
+    eq(HL.hold, 10, "10 drawn while Create is held")
+    for _ = 1, 5 do HL.HoldTick() end
+    Half("PADSOCIAL", false)
+    eq(Holds(), "10,0", "the release lets go")
+    eq(HL.hold, 0, "0 drawn")
+    -- on a layer too, with Base empty: the game's command through its chord, L2 Talk
+    check(Keys.Set("PADSOCIAL", "base", nil) and Keys.Set("PADSOCIAL", "lt", "bind:talk"), "L2 + Create: Talk")
+    eq(kb:GetAttribute("gpc-p5-lt"), "h10", "L2: Talk")
+    local base = tonumber((kb:GetAttribute("gpc-p5-base") or ""):match("^h(%d+)$"))
+    check(base and base >= 4 and base <= 9, "Base: the map's own chord")
+    Holds()
+    local _, lt = PressKey("PADSOCIAL", true)
+    eq(lt, "h10", "L2 + Create: Talk")
+    eq(Holds(), "10,0", "held while Create is")
+    -- Talk while a chord is held: the last press wins, as any hold
+    check(Keys.Set("PADSYSTEM", "lt", "bind:focus"), "L2 + PS: Focus UI")
+    Holds()
+    pressed.PADLTRIGGER = true
+    Half("PADSYSTEM", true); Half("PADSOCIAL", true)
+    Half("PADSYSTEM", false); Half("PADSOCIAL", false)
+    pressed.PADLTRIGGER = nil
+    eq(Holds(), "1,10,0", "Focus UI, then Talk; Talk's release lets go")
+    Reset("PADSOCIAL"); Reset("PADSYSTEM")
+    WowHelperData = data
 end
 
 -- In combat: nothing written, after it is

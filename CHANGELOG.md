@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.79.0 (2026-11-27)
+
+- **Talk on a pad key** (Choose › Gamepad › Talk, pad keys only). Hold it, speak, let go: WoW Helper records your microphone while the key is held and puts your words in chat the RP Voice way (rewritten in your character's voice, translated, or as they are: RP Voice's settings). The strip's hold field says 10 while the key is held, a value no helper pressed as a key; WoW Helper takes it itself. Drawn only once WoW Helper says it takes Talk (`WowHelperData.talk = 1`); an older helper leaves the key doing nothing ("needs WoW Helper"). Works in combat like every hold. Chords 1-9 unchanged.
+
 ## 0.78.1 (2026-11-27)
 
 - Moments > Feel > States is the Triggers card (one builder, `ui.StackCard`): the grip drags a reaction (no Up / Down), On, + requirements, the condition's words, the strength on one plate across both columns, Default, x; Otherwise - Full; the teal row follows the game while the list shows. Nothing saved changes. Triggers as before.

@@ -573,14 +573,14 @@ end
 -- (7,7,0) = compact, 2 ramp (1,3,5), 3 ramp (6,4,2): the reader learns each level's colour from
 -- these four every frame; from cell 4 the stream, bit n in cell 4 + n // 9, channel (n % 9) // 3,
 -- bit n % 3 of its level. Little-endian. The stream: a header (flags: light, trigger, spell, map,
--- node rows present; the hold chord 0-9), the main fields (v2's, then the check pixel's bit), the
+-- node rows present; the hold value 0-10: 1-9 a chord, 10 Talk), the main fields (v2's, then the check pixel's bit), the
 -- rows present in that order (their fields exactly as on their own rows, no version or markers),
 -- a CRC-16/CCITT-FALSE over all of it, zero padding to the cell. 17 cells with no row, 55 with
 -- every row (today's one line: 175). Drawn only when Lab › Strip says "Compact" and WoW Helper
 -- says it reads it (WowHelperData.compactStrip == 1). Decoded, every field equals the rows' own.
 --
 -- Rows of other addons ride along too, so there is never a second line: the header's hold nibble
--- 15 (never a chord: 0-9) says a SECOND header cell follows it (the hold chord 0-9, then five more
+-- 15 (never a hold value: 0-10) says a SECOND header cell follows it (the hold value 0-10, then five more
 -- flags: Ten Minute Goblin's row present, the world section present, 3 spare), the main fields
 -- then start at bit 18 and the extra sections come after GPC's own rows. Drawn only when such a
 -- section rides, so a line without one is the first compact line, cell for cell. The goblin row
@@ -658,7 +658,7 @@ local function GetGoblin(bits, at)
 end
 
 -- parts = { state (K.state's fields), light (a light row or nil), trig ({ left, right } or nil),
--- spell ({ seq, phase, id } or nil), map (or nil), node ({ nodes, prefs } or nil), hold 0-9,
+-- spell ({ seq, phase, id } or nil), map (or nil), node ({ nodes, prefs } or nil), hold 0-10,
 -- check (boolean), goblin (Ten Minute Goblin's row fields or nil), world ({ zone, east, north,
 -- known, minimap, moving } or nil) } -> cells of { r, g, b } levels 0-7
 function K.EncodeCompact(parts)
@@ -675,11 +675,11 @@ function K.EncodeCompact(parts)
     Put(bits, 0, flags, 5)
     local at = CBITS.head
     if xflags == 0 then
-        Put(bits, 5, Int(parts.hold, 9), 4)
+        Put(bits, 5, Int(parts.hold, K.HOLD_MAX), 4)
     else
         -- the second header: the hold chord moves there, the flags past GPC's own rows follow
         Put(bits, 5, K.COMPACT_EXT, 4)
-        Put(bits, at, Int(parts.hold, 9), 4)
+        Put(bits, at, Int(parts.hold, K.HOLD_MAX), 4)
         Put(bits, at + 4, xflags, 5)
         at = at + CBITS.ext
     end
@@ -820,7 +820,7 @@ function K.DecodeCompact(cells)
         end
     end
     local flags = Get(bits, 0, 5)
-    -- the hold chord 0-9, or 15: a second header cell with the chord and the flags past GPC's rows
+    -- the hold value 0-10, or 15: a second header cell with the value and the flags past GPC's rows
     local hold, xflags, at = Get(bits, 5, 4), 0, CBITS.head
     if hold == K.COMPACT_EXT then
         if #cells < #K.COMPACT_HEAD + 2 then return nil, "length" end
@@ -828,7 +828,7 @@ function K.DecodeCompact(cells)
         if xflags == 0 or xflags >= 2 ^ #XSECTIONS then return nil, "value" end
         at = at + CBITS.ext
     end
-    if hold > 9 then return nil, "value" end
+    if hold > K.HOLD_MAX then return nil, "value" end
     local n, ncells = K.CompactLength(flags, xflags)
     if #cells ~= ncells then return nil, "length" end
     if Crc16Bits(bits, n) ~= Get(bits, n, 16) then return nil, "crc" end
@@ -1598,16 +1598,24 @@ end
 
 ---------------------------------------------------------------------------
 -- The hold cells (WoW Helper's docs/PROTOCOL-V2.md): two cells seven rows up (one line: cells
--- 171-172) saying n, 0-9: cell A (16n, 255-16n, 90), cell B (255-16n, 16n, 165). While n > 0,
--- WoW Helper holds the chord Keys.CHORD .. n (Keys.lua binds them): a pad key's Focus UI,
--- Radial, Ping wheel or own game command, held as long as the key is. Drawn only while the
--- link is on and WoW Helper says it reads them (WowHelperData.holdCells = 1)
+-- 171-172) saying n, 0-10: cell A (16n, 255-16n, 90), cell B (255-16n, 16n, 165). While n is
+-- 1-9, WoW Helper holds the chord Keys.CHORD .. n (Keys.lua binds them): a pad key's Focus UI,
+-- Radial, Ping wheel or own game command, held as long as the key is. 10 is Talk: no chord,
+-- WoW Helper records the microphone as long as it is drawn (its docs/VOICE.md). Drawn only
+-- while the link is on and WoW Helper says it reads them (WowHelperData.holdCells = 1); 10
+-- only when it says it takes Talk (WowHelperData.talk = 1)
 ---------------------------------------------------------------------------
 K.LINE_HOLD = 171
+K.HOLD_MAX = 10
+K.HOLD_TALK = 10
 K.hold = 0
 function K.HoldCellsOn()
     local d = WowHelperData
     return K.Enabled() and type(d) == "table" and d.holdCells == 1
+end
+function K.TalkOn()
+    local d = WowHelperData
+    return K.HoldCellsOn() and d.talk == 1
 end
 -- n's two colours, 0-1 each
 function K.HoldCells(n)
@@ -1643,7 +1651,7 @@ K.HOLD_FRAMES = 2
 K.holdFrames, K.holdLetGo = 0, false
 function K.Hold(n, now)
     n = math.floor(tonumber(n) or 0)
-    if n < 0 or n > 9 then n = 0 end
+    if n < 0 or n > K.HOLD_MAX or (n == K.HOLD_TALK and not K.TalkOn()) then n = 0 end
     if n == 0 and not now and K.hold > 0 and K.holdFrames <= K.HOLD_FRAMES and K.HoldCellsOn() then
         K.holdLetGo = true
         return
