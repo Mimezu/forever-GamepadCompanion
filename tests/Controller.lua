@@ -1025,32 +1025,37 @@ do
     Reset("PADSOCIAL")
 end
 
--- A ping on a pad key: a tap sends it on the release; held, the game's ping wheel (chord 3)
--- as long as the key is, and the release sends nothing of ours
+-- A ping on a pad key: a tap sends it; held, the game's ping wheel (chord 3) as long as the
+-- key is, and the release sends nothing of ours. With WoW Helper the snippet runs neither: the
+-- tap is the ping's own chord (our w click), tapped at the release only when the wheel never
+-- opened (WoW Helper lets go of Alt-Ctrl-Shift 30 ms into a chord: never read at a release)
 do
     local watch = _G.GamepadCompanionKeyHold
+    local function ChordOf(command)
+        for n = 4, 9 do if Running(CHORD .. n) == command then return n end end
+    end
     check(Keys.Set("PADSOCIAL", "rt", "window:pingattack"), "R2 + Create: Ping: Attack")
     local function Down() pressed.PADRTRIGGER = true; pressed.PADSOCIAL = true; local id = Half("PADSOCIAL", true); return id end
     local function Up() pressed.PADSOCIAL = nil; local id = Half("PADSOCIAL", false); pressed.PADRTRIGGER = nil; return id end
+    local w = ChordOf("CLICK GamepadCompanionKeys:w5rt")
+    check(w ~= nil, "the ping's own click on a chord")
+    eq(kb:GetAttribute("*macrotext-w5rt"), "/ping attack", "w5rt runs the ping")
+    eq(keySnippet(kb, "w5rt", true), "w5rt", "the chord's click picks w5rt")
+    keySnippet(kb, "w5rt", false)
     Holds()
     -- tap
-    local id = Down()
-    eq(kb:GetAttribute("*macrotext-" .. id), "/ping attack", "the ping's macro picked")
-    eq(kb:GetAttribute("useOnKeyDown"), false, "a ping: not on the press")
+    eq(Down(), "none", "the press: nothing of the snippet's")
     NOW = NOW + 0.05; watch.scripts.OnUpdate(watch, 0.06)
     eq(Holds(), "", "tapped: no wheel yet")
-    eq(Up(), id, "the tap's release runs the ping")
-    eq(kb:GetAttribute("useOnKeyDown"), false, "on the release")
+    eq(Up(), "none", "the release: nothing of the snippet's")
+    eq(Holds(), w .. ",0", "a tap: the ping's chord")
     check(watch.scripts.OnUpdate == nil, "not watched after")
-    eq(Holds(), "", "a tap: nothing held")
     -- hold
     Down()
     NOW = NOW + 0.2; watch.scripts.OnUpdate(watch, 0.06)
     eq(Holds(), "3", "held: the ping wheel")
-    mods = true
-    eq(Up(), false, "the release with the wheel held: nothing of ours")
-    mods = false
-    eq(Holds(), "0", "let go: the wheel sends its ping")
+    eq(Up(), "none", "the release: nothing of ours")
+    eq(Holds(), "0", "let go: the wheel sends its ping, ours not")
     -- a held wheel whose release never comes: the pad read up lets go
     Down()
     NOW = NOW + 0.2; watch.scripts.OnUpdate(watch, 0.06)
@@ -1058,6 +1063,8 @@ do
     pressed.PADSOCIAL = nil
     watch.scripts.OnUpdate(watch, 0.06)
     eq(Holds(), "0", "pad up: let go")
+    Half("PADSOCIAL", false)
+    eq(Holds(), "", "its late release: no ping")
     pressed.PADRTRIGGER = nil
     -- another action: the game's key-down setting again
     check(Keys.Set("PADSOCIAL", "lt", "text:/wave"), "L2 + Create: a macro")
@@ -1065,13 +1072,19 @@ do
     Half("PADSOCIAL", true)
     eq(kb:GetAttribute("useOnKeyDown"), nil, "not a ping: the game's setting")
     pressed.PADSOCIAL = nil; Half("PADSOCIAL", false); pressed.PADLTRIGGER = nil
-    -- without WoW Helper: a plain ping, never held
+    -- without WoW Helper: a plain ping on the release, never held
     local data = WowHelperData
     WowHelperData = {}
-    Down(); NOW = NOW + 0.3; if watch.scripts.OnUpdate then watch.scripts.OnUpdate(watch, 0.06) end
+    Keys.Apply()
+    local id = Down()
+    eq(kb:GetAttribute("*macrotext-" .. id), "/ping attack", "no helper: the ping's macro picked")
+    eq(kb:GetAttribute("useOnKeyDown"), false, "not on the press")
+    NOW = NOW + 0.3; if watch.scripts.OnUpdate then watch.scripts.OnUpdate(watch, 0.06) end
     eq(Holds(), "", "no helper: no wheel")
-    check(Up() ~= false, "no helper: the release runs the ping")
+    eq(Up(), id, "no helper: the release runs the ping")
+    eq(kb:GetAttribute("*macrotext-w5rt"), nil, "no helper: no ping click")
     WowHelperData = data
+    Keys.Apply()
     Reset("PADSOCIAL")
 end
 

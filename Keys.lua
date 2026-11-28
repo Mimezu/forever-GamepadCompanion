@@ -13,9 +13,10 @@
 --          3 Ping wheel; 4-9 the key's own game command (Base empty); 10 Talk
 --          (no chord: WoW Helper itself records the microphone while it is held)
 --   none   nothing
--- A ping (T.HoldsWheel) runs on the release: a tap sends it; held WHEEL_HOLD s, WoW Helper
--- holds chord 3 (the game's ping wheel, as Blizzard's own ping key) and the release sends
--- nothing of ours: the helper's Alt-Ctrl-Shift still down at it, the wheel's ping instead
+-- A ping (T.HoldsWheel): held WHEEL_HOLD s, WoW Helper holds chord 3 (the game's ping wheel,
+-- as Blizzard's own ping key) and the release sends nothing of ours, the wheel's ping instead;
+-- a tap: WoW Helper taps the ping's own chord (our click w<n><layer>) at the release. Without
+-- WoW Helper the snippet sends it on the release, never a wheel
 -- A key's Hold (with WoW Helper): pressed bare, Base waits for the release, a tap, as a ping
 -- does; held KEY_HOLD s, WoW Helper holds the Hold's chord as long as the key is (1-3 a
 -- gamepad function; 4-9 a Halo ring's own key "CLICK HaloButton:p<id>", or our click x<n>
@@ -43,6 +44,8 @@ for i, key in ipairs(ORDER) do CLICK_NAME[key] = "p" .. i end
 local function HoldName(key) return "x" .. CLICK_NAME[key]:sub(2) end
 -- (and Base's, a macro, on a key with a Hold: y<n>)
 local function TapName(key) return "y" .. CLICK_NAME[key]:sub(2) end
+-- (and a ping's, on its key and layer: w<n><layer>)
+local function PingName(key, layer) return "w" .. CLICK_NAME[key]:sub(2) .. layer end
 -- The settings' slots of a key: the layers, then its Hold
 Keys.SLOTS = { "base", "lt", "rt", "both", "hold" }
 local KEY_OF = {}         -- click name -> pad key
@@ -66,6 +69,7 @@ local pending, loaded, helperBound = false, false, false
 local holding             -- the click name whose press holds a chord
 local holdChord = {}      -- click name -> its Hold's chord n
 local tapChord = {}       -- click name -> Base's chord n, tapped at a tap's release (key with a Hold)
+local pingChord = {}      -- a ping's pick (k<n>) -> its w<n><layer> click's chord, tapped at a tap's release
 local tapKey, tapPick     -- a key with a Hold, down bare: its click name, Base's chord n
 local listeners = {}
 
@@ -92,7 +96,8 @@ Keys.SNIPPET = [[
         -- (a key with a Hold: the tap or the Hold is WoW Helper's chord, sent from PostClick)
         if tapped then return "none" end
         if id and self:GetAttribute("gpc-wheel-" .. id) then
-            if IsAltKeyDown() and IsControlKeyDown() and IsShiftKeyDown() then return false end
+            -- (a ping on a chord: the tap or the wheel is WoW Helper's, sent from PostClick)
+            if self:GetAttribute("gpc-chord-" .. id) then return "none" end
             self:SetAttribute("useOnKeyDown", false)
         else
             self:SetAttribute("useOnKeyDown", nil)
@@ -124,6 +129,7 @@ Keys.SNIPPET = [[
     end
     self:SetAttribute(pick, id)
     if self:GetAttribute("gpc-wheel-" .. id) then
+        if self:GetAttribute("gpc-chord-" .. id) then return "none" end
         self:SetAttribute("useOnKeyDown", false)
     else
         self:SetAttribute("useOnKeyDown", nil)
@@ -202,9 +208,11 @@ button:HookScript("PostClick", function(self, _, down)
             if holding or wheelKey then Release() end
             tapKey, tapPick = name, tapChord[name]
             if holdChord[name] then Wait(name, holdChord[name], Keys.KEY_HOLD) end
-        elseif pick and self:GetAttribute("gpc-wheel-" .. pick) and HelperOn() then
-            -- (a ping: the wheel once held WHEEL_HOLD s; a chord another key holds let go)
-            if holding then Release() end
+        elseif pick and self:GetAttribute("gpc-wheel-" .. pick) and pingChord[pick] then
+            -- (a ping: the wheel once held WHEEL_HOLD s, else its own chord tapped at the
+            -- release; a chord another key holds let go)
+            if holding or wheelKey then Release() end
+            tapKey, tapPick = name, pingChord[pick]
             Wait(name, Keys.WHEEL_CHORD, Keys.WHEEL_HOLD)
         elseif n then
             holding, since = name, 0
@@ -213,7 +221,8 @@ button:HookScript("PostClick", function(self, _, down)
             if K and K.Hold then K.Hold(n) end
         end
     elseif tapKey and self:GetAttribute("gpc-up") == tapKey then
-        -- (held: the Hold's chord let go with the key. Else a tap: Base's chord, a tap of it)
+        -- (held: the Hold's chord or the wheel let go with the key. Else a tap: Base's chord or
+        -- the ping's, a tap of it)
         local n, held = tapPick, holding
         Release()
         local K = ns.HelperLink
@@ -412,8 +421,21 @@ function Keys.Apply()
     end
     -- (each Hold not a gamepad function: its command on a chord 4-9; its key's Base, a macro,
     -- too: our y<n> click, tapped at the release. Without WoW Helper: no Hold at all)
-    local holdCommand, tapCommand = {}, {}
+    local holdCommand, tapCommand, pingCommand = {}, {}, {}
     local helper = HelperOn()
+    for _, key in ipairs(Keys.KEYS) do
+        -- (each ping, held its wheel: its macro on our w<n><layer> click, on a chord 4-9 tapped
+        -- at the release. Not on Base under a Hold: that is the Hold's tap)
+        for _, layer in ipairs(Sh.LAYERS) do
+            local action = helper and want[key] == "click" and Keys.Get(key, layer)
+            if action and T.HoldsWheel(action) and T.MacroText(action, Sh.lookup)
+                and not (layer == "base" and Keys.Get(key, "hold")) then
+                local c = "CLICK " .. Keys.BUTTON .. ":" .. PingName(key, layer)
+                pingCommand[key .. layer] = c
+                needed[#needed + 1] = c
+            end
+        end
+    end
     for _, key in ipairs(Keys.KEYS) do
         local action = helper and want[key] == "click" and Keys.Get(key, "hold")
         local base = action and Keys.Get(key, "base")
@@ -438,7 +460,7 @@ function Keys.Apply()
         end
     end
     AssignChords(needed)
-    local n = 0
+    local n, pingMacro = 0, {}
     for _, key in ipairs(Keys.KEYS) do
         local name = CLICK_NAME[key]
         for _, layer in ipairs(Sh.LAYERS) do
@@ -458,6 +480,10 @@ function Keys.Apply()
                         button:SetAttribute("*type-" .. id, "macro")
                         button:SetAttribute("*macrotext-" .. id, macro)
                         button:SetAttribute("gpc-wheel-" .. id, T.HoldsWheel(action) or nil)
+                        local chord = pingCommand[key .. layer] and ChordOf(pingCommand[key .. layer])
+                        pingChord[id] = chord
+                        button:SetAttribute("gpc-chord-" .. id, chord and true or nil)
+                        pingMacro[PingName(key, layer)] = chord and macro or nil
                     else
                         id = "none"  -- (nothing to run in this client)
                     end
@@ -500,6 +526,18 @@ function Keys.Apply()
         button:SetAttribute("*type-k" .. i, nil)
         button:SetAttribute("*macrotext-k" .. i, nil)
         button:SetAttribute("gpc-wheel-k" .. i, nil)
+        button:SetAttribute("gpc-chord-k" .. i, nil)
+        pingChord["k" .. i] = nil
+    end
+    -- (the pings' own clicks, each key and layer: its macro, or nothing)
+    for _, key in ipairs(Keys.KEYS) do
+        for _, layer in ipairs(Sh.LAYERS) do
+            local w = PingName(key, layer)
+            local text = pingMacro[w]
+            button:SetAttribute("*type-" .. w, text and "macro" or nil)
+            button:SetAttribute("*macrotext-" .. w, text)
+            button:SetAttribute("gpc-" .. w .. "-base", text and w or nil)
+        end
     end
     used = n
     wipe(claimed)

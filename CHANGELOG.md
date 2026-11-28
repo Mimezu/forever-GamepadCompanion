@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.82.3 (2026-11-28)
+
+- Fixed: letting go of the ping wheel on a pad key also sent that key's own ping. A tap sends it, held the wheel only
+
 ## 0.82.2 (2026-11-28)
 
 - Fixed: letting go of a Hold also ran the key's tap (Options: Blizzard's menu after the ring). The tap now runs only when the Hold never did
