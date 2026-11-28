@@ -218,6 +218,7 @@ local function Categories()
     end
     if accepts.window then cats[#cats + 1] = { key = "windows", label = "Windows", list = Windows(), group = "More" } end
     if accepts.window then cats[#cats + 1] = { key = "markers", label = "Markers", list = Windows(T.MARKS), group = "More" } end
+    if accepts.window and #T.CHAT > 0 then cats[#cats + 1] = { key = "chat", label = "Chat", list = Windows(T.CHAT), group = "More" } end
     if accepts.bind then cats[#cats + 1] = { key = "gamepad", label = "Gamepad", list = Gamepad(accepts), group = "More" } end
     if accepts.text then cats[#cats + 1] = { key = "text", label = "Typed macro", text = true, group = "More" } end
     return cats

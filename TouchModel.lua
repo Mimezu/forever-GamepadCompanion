@@ -676,9 +676,18 @@ T.MARKS = {
     { key = "pingonmyway", label = "Ping: On my way", icon = I .. "Ability_Tracking", macro = "/ping onmyway", wheel = true },
     { key = "pingassist", label = "Ping: Assist", icon = I .. "Spell_Holy_HolyBolt", macro = "/ping assist", wheel = true },
 }
+-- Where a talk goes (Say, Party, Guild...) and how (Voice, Normal words): MimezuChat.lua, the
+-- same list as Halo's Chat slices. Each is its secure macro (it only saves the pick: no chat
+-- call, which would taint the pad); WoW Helper types "/p " before the next talk. "window:chat_<key>"
+T.CHAT = {}
+local Chat = rawget(_G, "MimezuChat")   -- (loaded first in the .toc; absent in tests that leave it out)
+for _, p in ipairs(type(Chat) == "table" and Chat.PICKS or {}) do
+    T.CHAT[#T.CHAT + 1] = { key = "chat_" .. p.key, label = p.label, icon = p.icon, macro = Chat.Macro(p.key) }
+end
 T.WINDOW_BY_KEY = {}
 for _, w in ipairs(T.WINDOWS) do T.WINDOW_BY_KEY[w.key] = w end
 for _, w in ipairs(T.MARKS) do T.WINDOW_BY_KEY[w.key] = w end
+for _, w in ipairs(T.CHAT) do T.WINDOW_BY_KEY[w.key] = w end
 -- (World Map, removed: Forever's map is Quests & Map)
 T.WINDOW_BY_KEY.map = T.WINDOW_BY_KEY.questlog
 
