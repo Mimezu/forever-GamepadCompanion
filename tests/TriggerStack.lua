@@ -357,5 +357,26 @@ do
     db.triggerStack = nil
 end
 
+-- Mining: R2 on a vein sends the Pickaxe even with the reactions off (2026-11-28: no resistance
+-- felt, the user's triggers off); link off: nothing
+do
+    local bound = true
+    ns.Mining = { Bound = function() return bound end }
+    TS.SetOn(false)
+    TS.Resend()
+    check(K.trig and K.trig.right.shape == TS.ID.pick, "reactions off, R2 mines: the Pickaxe on the row")
+    check(K.trig and (K.trig.left.shape or 0) == 0, "reactions off: L2 free")
+    bound = false
+    TS.Resend()
+    check(K.trig == nil, "the vein gone, reactions off: no row")
+    bound = true
+    K.SetEnabled(false)
+    TS.Resend()
+    check(K.trig == nil, "link off: no row")
+    K.SetEnabled(true)
+    ns.Mining = nil
+    TS.SetOn(true)
+end
+
 print(string.format("TriggerStack: %s (%d checks)", failed == 0 and "ok" or (failed .. " failed"), n))
 os.exit(failed == 0 and 0 or 1)

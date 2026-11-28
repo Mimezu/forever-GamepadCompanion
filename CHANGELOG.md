@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.80.2 (2026-11-28)
+
+- Mining on R2: the Pickaxe's resistance with the trigger reactions off too (it was sent only while they were on). The link must be on.
+
 ## 0.80.1 (2026-11-28)
 
 - Mining on R2 works: the client says the soft-interact vein doesn't exist (`UnitExists` false) while it names it; the vein is now read without that check.

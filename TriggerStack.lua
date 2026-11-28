@@ -408,7 +408,9 @@ function TS.Send(result)
     if not (K and K.SetTrigger) then return end
     local on = K.Enabled() and TS.On()
     local pick = {}
-    local mining = on and not trying and TS.MiningPick() or nil
+    -- (R2 on a vein: its Pickaxe whether the reactions are on or off, as fishing's R2 is the
+    -- helper's either way; the link must be on)
+    local mining = K.Enabled() and not trying and TS.MiningPick() or nil
     for _, ch in ipairs(TS.CHANNELS) do
         local v = trying and trying.values[ch] or (on and result and result[ch] and result[ch].value) or nil
         if trying and not trying.values[ch] then v = nil end
@@ -421,7 +423,7 @@ function TS.Send(result)
             K.SetTrigger(ch, "off", 0, 0, 0)
         end
     end
-    if K.SetTrigRow then K.SetTrigRow((on or trying) and pick or nil) end
+    if K.SetTrigRow then K.SetTrigRow((on or trying or mining) and pick or nil) end
 end
 
 if St then
