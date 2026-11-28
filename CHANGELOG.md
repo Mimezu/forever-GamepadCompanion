@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.0 (2026-11-28)
+
+- **GatherMate's nodes on OpenMap's controller view** (OpenMap's map with the Gamepad UI): they were on Blizzard's map under it, unseen. The zones of the continent the map is on, from zone zoom in; the node's name on hover. GatherMate's own filters and "world map" switch. Nothing put on Blizzard's map. MapNodes.lua
+
 ## 0.83.1 (2026-11-28)
 
 - A probe for WoW Helper's node hovers: the game's cursor modes while you move, kept in the saved settings (reads only)
