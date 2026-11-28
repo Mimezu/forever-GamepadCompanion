@@ -76,6 +76,46 @@ function Sh.Settler(held, grace, now)
     return s
 end
 
+-- A trigger's override binding changes only out of combat (addon code can't change bindings in
+-- a fight) and never mid-press (Sh.Settler). Fishing.lua's R2 and L2 and Mining.lua's R2 share
+-- this gate; each keeps its own Apply (what to bind). held(), grace(), now() as Settler's;
+-- apply(): the caller's Apply, run again once the change that waited can go.
+--   Fighting(): true in combat, the change kept for the fight's end (gate.pending)
+--   Idle(): nothing to change now (the release watcher off)
+--   Open(): true once no trigger has been held for grace; else the watcher waits for it
+--   Soon(): apply now, or after the fight;  Resume(): on PLAYER_REGEN_ENABLED, what waited
+function Sh.BindGate(held, grace, now, apply)
+    local settle = Sh.Settler(held, grace, now)
+    local g = { pending = false }
+    local function fighting() return InCombatLockdown and InCombatLockdown() end
+    local waiter = CreateFrame("Frame")
+    waiter:Hide()
+    function g.Fighting()
+        if fighting() then g.pending = true; return true end
+        g.pending = false
+        return false
+    end
+    function g.Idle() waiter:Hide() end
+    function g.Open()
+        if not settle.Settled() then waiter:Show(); return false end
+        settle.Reset()
+        waiter:Hide()
+        return true
+    end
+    function g.Soon()
+        if fighting() then g.pending = true else apply() end
+    end
+    function g.Resume()
+        if g.pending then apply() end
+    end
+    -- (a trigger released: the change that waited)
+    waiter:SetScript("OnUpdate", function()
+        if fighting() then waiter:Hide(); g.pending = true; return end
+        if settle.Settled() then apply() end
+    end)
+    return g
+end
+
 -- L2, R2 down now: true / false each; nil, nil without a pad to read
 function Sh.Held()
     local buttons = Sh.PadButtons()

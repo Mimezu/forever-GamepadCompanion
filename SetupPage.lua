@@ -461,7 +461,7 @@ local function BuildFishing(frame)
     local F, FL = ns.Fishing, ns.FishingLure
     if not (F and FL) then return end
     local cw = W - X3
-    local card = S.Card(frame, "Fishing", X3, -330, cw, 150, "Interface\\Icons\\Trade_Fishing")
+    local card = S.Card(frame, "Fishing", X3, -330, cw, 182, "Interface\\Icons\\Trade_Fishing")
     local function Changed() F.Apply(); FL.Refresh(); Refresh() end
     local r2 = S.NewCheck(card, "R2 casts", 12, -38, function(self) F.Settings().r2 = self:GetChecked() == true; Changed() end, 95)
     S.Tooltip(r2, "R2 casts", "With a pole: cast, then catch")
@@ -500,10 +500,19 @@ local function BuildFishing(frame)
     S.Tooltip(prev, "Lure", "Auto: the best you can use")
     S.Tooltip(nextB, "Lure", "Auto: the best you can use")
     local hint = S.Text(card, "", 14, -116, cw - 28, 11, GREY)
+    -- Mining (Mining.lua): a vein in front of you, R2 mines it
+    local M = ns.Mining
+    local mine = M and S.NewCheck(card, "Mining", 12, -150, function(self)
+        M.Settings().r2 = self:GetChecked() == true
+        M.Apply()
+        Refresh()
+    end, 95)
+    if mine then S.Tooltip(mine, "Mining", "A vein ahead: R2 mines") end
     pg.refresh[#pg.refresh + 1] = function()
         local s = F.Settings()
         r2:SetChecked(s.r2 ~= false)
         l2:SetChecked(s.l2 ~= false)
+        if mine then mine:SetChecked(M.Settings().r2 ~= false) end
         ring:SetChecked(FL.Setting().castRing ~= false)
         local setting = FL.Setting().lure or "auto"
         local pick = FL.Current()

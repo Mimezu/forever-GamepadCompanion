@@ -16,7 +16,9 @@ touch, sound, gain, level, side, intensity, seed, mic LED and a CRC-8. Spec:
 the helper's `tests/fixtures/helperlink-v2-vectors.txt`. Fall damage's cue (moment 92) carries the race and sex in `seed`
 (bits 0-6 race id, bit 7 female: `K.RaceSexSeed`), checked against
 `tests/fixtures/helperlink-fall-vectors.txt`. Fishing's moments (93-95) and the R2 shapes WoW Helper plays
-while the line is out (18-21): `tests/fixtures/helperlink-fishing-vectors.txt`. **HD link** off (Lab › Link)
+while the line is out (18-21): `tests/fixtures/helperlink-fishing-vectors.txt`. Mining's R2 shapes
+(22 Pickaxe, the addon's pick while R2 mines; 23 Strike, WoW Helper's kick at each swing):
+`tests/fixtures/helperlink-mining-vectors.txt`. **HD link** off (Lab › Link)
 goes back to the v1 strip below (`GamepadCompanionHapticsDB.link.v1 = true`).
 
 ## The strip

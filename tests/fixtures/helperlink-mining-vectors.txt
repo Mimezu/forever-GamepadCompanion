@@ -1,0 +1,8 @@
+# HelperLink mining vectors (src/mining.rs, GamepadCompanion Mining.lua)
+# trig <r2 key> : l_shape l_value l_count r_shape r_value r_count : 19 cells (as helperlink-trigger-vectors.txt)
+# pick: the addon's row while R2 mines; kick: the helper's at a strike
+# Written by WoW Helper: cargo test write_mining_fixture -- --ignored
+trig pick : 12 35 0 22 127 0 : 4030061006407741074
+trig kick : 12 35 0 23 127 0 : 4030061016407740014
+trig pick : 0 0 0 22 127 0 : 4000000006407740720
+trig kick : 0 0 0 23 127 0 : 4000000016407741740

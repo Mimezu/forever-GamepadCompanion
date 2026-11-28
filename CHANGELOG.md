@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.80.0 (2026-11-28)
+
+- **Mining on R2** (Setup › Fishing › Mining, on). A vein in front of you (the game's soft target, one of NodeSense's ores) binds R2 to Interact: R2 mines it as Square does. Out of combat, alive, on the ground, Mining known; a pole in hand and fishing keeps R2. The binding changes only out of combat and never mid-press (fishing's gate, shared now: `Sh.BindGate`), a secure state driver drops it the moment a fight starts, and the vein's prompt shows R2 (BobberPrompt). While R2 mines the trigger row carries the Pickaxe shape (22) on R2, a firm point partway down that gives with a click; WoW Helper plays the Strike (23), a short kick, at each swing of a mining cast it times. Nothing in the strip's format changed (`tests/fixtures/helperlink-mining-vectors.txt`).
+
 ## 0.79.0 (2026-11-27)
 
 - **Talk on a pad key** (Choose › Gamepad › Talk, pad keys only). Hold it, speak, let go: WoW Helper records your microphone while the key is held and puts your words in chat the RP Voice way (rewritten in your character's voice, translated, or as they are: RP Voice's settings). The strip's hold field says 10 while the key is held, a value no helper pressed as a key; WoW Helper takes it itself. Drawn only once WoW Helper says it takes Talk (`WowHelperData.talk = 1`); an older helper leaves the key doing nothing ("needs WoW Helper"). Works in combat like every hold. Chords 1-9 unchanged.

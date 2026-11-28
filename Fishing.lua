@@ -87,7 +87,6 @@ lureButton:SetAttribute("type", "macro")
 local bound = {}             -- F.KEY -> what it runs now (Sh.Claim keeps it on top)
 local line                   -- the line out: { start, n } (nil: none)
 local mode = false           -- R2 fishes
-local pending = false
 
 function F.CastMacro()
     local name = Call(C_Spell and C_Spell.GetSpellName, lib.SPELL) or Call(GetSpellInfo, lib.SPELL) or "Fishing"
@@ -192,8 +191,9 @@ local function Held() return F.R2Held() or F.Down(F.LURE_KEY) end
 -- up a moment before the game has run its release, and L2 rebound in that moment (the lure on
 -- or off it) lost the bars' L2 release: the L2 bar stuck as if held till /reload (2026-11-22)
 F.GRACE = 0.25
-local settle = Sh.Settler(Held, function() return F.GRACE end, Now)
-local Settled = settle.Settled
+-- (the gate both triggers' changes go through: out of combat, settled; Mining.lua's R2 has its
+-- own of the same kind, Sh.BindGate)
+local gate = Sh.BindGate(Held, function() return F.GRACE end, Now, function() F.Apply() end)
 
 -- What R2 runs now (nil: yours)
 local current, lureMacro
@@ -207,12 +207,9 @@ function F.Lure() return lureNow end
 
 -- Called whenever what R2 runs changes (BobberPrompt.lua: the bobber's prompt)
 function F.OnChange(fn) listeners[#listeners + 1] = fn end
-local waiter = CreateFrame("Frame")
-waiter:Hide()
 
 function F.Apply()
-    if InCombat() then pending = true; return false end
-    pending = false
+    if gate.Fighting() then return false end
     local s = F.Settings()
     local poleOn = lib.PoleEquipped()
     local want = F.Want(s.r2, poleOn, line ~= nil)
@@ -220,14 +217,9 @@ function F.Apply()
     local pick = poleOn and s.l2 and FL and FL.Current and FL.Current() or nil
     local lure = F.LureMacro(s.l2, poleOn, pick and pick.id)
     -- (nothing to change: the bindings stay as they are, a trigger held or not)
-    if want == current and lure == lureMacro then waiter:Hide(); return true end
+    if want == current and lure == lureMacro then gate.Idle(); return true end
     -- (never mid-press: a trigger held, the change waits till both have been up GRACE)
-    if not Settled() then
-        waiter:Show()
-        return false
-    end
-    settle.Reset()
-    waiter:Hide()
+    if not gate.Open() then return false end
     current, lureMacro, lureNow = want, lure, lure and pick.id or nil
     ClearOverrideBindings(owner)
     wipe(bound)
@@ -253,12 +245,6 @@ function F.Apply()
     return true
 end
 
--- (R2 released: the change that waited)
-waiter:SetScript("OnUpdate", function()
-    if InCombat() then waiter:Hide(); pending = true; return end
-    if Settled() then F.Apply() end
-end)
-
 -- (L2 pressed: the lure it put on is the one the float names)
 lureButton:SetScript("PreClick", function()
     if lureNow then F.Settings().lastLure = lureNow end
@@ -271,12 +257,12 @@ function owner:PoleState()
     if not loggedIn then return end
     current, lureMacro = false, false
     wipe(bound)
-    if InCombat() then pending = true else F.Apply() end
+    gate.Soon()
 end
 if RegisterStateDriver then RegisterStateDriver(owner, "pole", F.PoleCondition()) end
 
 Sh.Claim(bound, function()
-    if InCombat() then pending = true; return end
+    if InCombat() then gate.pending = true; return end
     current, lureMacro = false, false     -- (rebind what it should be)
     F.Apply()
 end)
@@ -360,13 +346,13 @@ events:SetScript("OnEvent", function(_, event, unit, _, spellID)
         Restore()
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
         lib.Remember()
-        if not InCombat() then F.Apply() else pending = true end
+        gate.Soon()
     elseif event == "PLAYER_REGEN_ENABLED" then
-        if pending then F.Apply() end
+        gate.Resume()
     elseif event == "BAG_UPDATE_DELAYED" or event == "SKILL_LINES_CHANGED" then
         -- (the lure L2 puts on follows the bags and the skill, while the pole is in hand)
         if lib.PoleEquipped() then
-            if not InCombat() then F.Apply() else pending = true end
+            gate.Soon()
         end
     elseif event == "LOOT_OPENED" then
         -- (the catch: the line out or just in, its loot a fishing one; `unit` is autoLoot)

@@ -51,6 +51,10 @@ TS.PRESETS = {
     [19] = { key = "tug", label = "Tug", old = { "vibrate", 0, 7, 6 } },
     [20] = { key = "reel", label = "Reel", old = { "slope", 1, 12, 11 } },
     [21] = { key = "line", label = "Line", old = { "resist", 2, 0, 1 } },
+    -- Mining (Mining.lua): the Pickaxe is R2's pick while a vein is in front; WoW Helper plays
+    -- the Strike itself at each swing of a mining cast (src/mining.rs)
+    [22] = { key = "pick", label = "Pickaxe", old = { "weapon", 4, 6, 6 } },
+    [23] = { key = "kick", label = "Strike", old = { "vibrate", 0, 5, 5 } },
 }
 local ID = {}
 for id, s in pairs(TS.PRESETS) do ID[s.key] = id end
@@ -386,18 +390,29 @@ function TS.SetOn(on)
     if kind then kind:Refresh(true) end
 end
 
--- The link switched (on or off): send the stack's current triggers again
-function TS.LinkChanged()
+-- Send the stack's current triggers again (the link switched on or off; R2 took or left a vein)
+function TS.Resend()
     if kind then kind:Refresh(true) end
+end
+TS.LinkChanged = TS.Resend
+
+-- R2 mines (Mining.lua: a vein in front, R2 bound to Interact): its pick is the Pickaxe,
+-- whatever the stack says, as WoW Helper takes R2 while a fishing line is out. A Try keeps R2.
+function TS.MiningPick()
+    local M = ns.Mining
+    if not (M and M.Bound and M.Bound()) then return nil end
+    return { effect = ID.pick }
 end
 
 function TS.Send(result)
     if not (K and K.SetTrigger) then return end
     local on = K.Enabled() and TS.On()
     local pick = {}
+    local mining = on and not trying and TS.MiningPick() or nil
     for _, ch in ipairs(TS.CHANNELS) do
         local v = trying and trying.values[ch] or (on and result and result[ch] and result[ch].value) or nil
         if trying and not trying.values[ch] then v = nil end
+        if ch == "R2" and mining then v = mining end
         if type(v) == "table" and v.effect and v.effect > 0 then
             K.SetTrigger(ch, OldFields(v))
             -- (a moved rule keeps its old bytes: no shape on the row)

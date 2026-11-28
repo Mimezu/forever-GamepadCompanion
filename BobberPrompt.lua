@@ -1,10 +1,12 @@
 -- The bobber's prompt: while the line is out and R2 catches (Fishing.lua), the game's own
--- soft-target prompt over the bobber shows R2, not the Interact button.
+-- soft-target prompt over the bobber shows R2, not the Interact button. The vein's the same way
+-- while R2 mines (Mining.lua): the prompt follows the object R2 is bound to interact with.
 --
 -- Blizzard draws that prompt on the soft-interact unit's nameplate: NamePlateDriverFrame's
 -- UpdateSoftTargetIconInternal fills SoftTargetFrame.Icon with SetUnitCursorTexture(...,
 -- preferGamepadIcon = true): a Gamepad_<style>_<button> glyph. A post-hook (hooksecurefunc) puts
--- the R2 glyph of that same set on that same texture, only when the unit is the fishing bobber. No frame of ours, nothing
+-- the R2 glyph of that same set on that same texture, only when the unit is the fishing bobber
+-- (or the vein R2 mines). No frame of ours, nothing
 -- protected: every other prompt (NPCs, nodes, chests, mail) is left exactly as Blizzard draws it,
 -- and the bobber's goes back the moment the target changes or R2 stops catching.
 -- WoW Helper's fishing eye finds the bobber by this badge: it knows the R2 glyph too (helper
@@ -45,6 +47,31 @@ end
 function P.Catching()
     local F = ns.Fishing
     return F ~= nil and type(F.Catching) == "function" and F.Catching() == true
+end
+-- R2 mines now (a vein in front, R2 bound to Interact: Mining.lua)
+function P.Mining()
+    local M = ns.Mining
+    return M ~= nil and type(M.Bound) == "function" and M.Bound() == true
+end
+function P.IsVein(unit)
+    local M = ns.Mining
+    return M ~= nil and type(M.IsVein) == "function" and M.IsVein(unit) == true
+end
+
+-- Who R2 interacts with: each a state and the object it holds for
+P.WHO = {
+    { active = P.Catching, is = P.IsBobber },   -- fishing: the bobber while R2 catches
+    { active = P.Mining, is = P.IsVein },        -- mining: the vein while R2 mines
+}
+-- R2 is bound to interact with something now
+function P.Active()
+    for _, w in ipairs(P.WHO) do if w.active() then return true end end
+    return false
+end
+-- `unit` is the object R2 is bound to interact with
+function P.Interacts(unit)
+    for _, w in ipairs(P.WHO) do if w.active() and w.is(unit) then return true end end
+    return false
 end
 
 -- The game's world prompts are the Gamepad_<style>_<button>_<size> glyphs (the soft target's
@@ -126,7 +153,7 @@ function P.Update(frame)
             if not icon:GetAtlas() then icon:SetTexCoord(0, 1, 0, 1) end
         end
     end
-    if not (icon:IsShown() and P.Catching() and P.IsBobber(unit)) then return end
+    if not (icon:IsShown() and P.Interacts(unit)) then return end
     local original = { atlas = icon:GetAtlas(), texture = icon:GetTexture(), coords = { icon:GetTexCoord() } }
     local glyph = P.Glyph(original.atlas)
     if not glyph then return end
@@ -136,10 +163,10 @@ function P.Update(frame)
     icon:SetAtlas(glyph)
 end
 
--- R2's job or the line changed (Fishing.lua): put the bobber's prompt right without waiting for
--- the game's next update
+-- R2's job changed (Fishing.lua, Mining.lua): put the prompt right without waiting for the
+-- game's next update
 function P.Refresh()
-    if not P.Catching() then
+    if not P.Active() then
         for icon in pairs(swapped) do P.Restore(icon) end
         return
     end
@@ -162,8 +189,9 @@ if CreateFrame then
     events:RegisterEvent("PLAYER_LOGIN")
     events:SetScript("OnEvent", function()
         P.Hook()
-        local F = ns.Fishing
+        local F, M = ns.Fishing, ns.Mining
         if F and F.OnChange then F.OnChange(P.Refresh) end
+        if M and M.OnChange then M.OnChange(P.Refresh) end
     end)
 end
 

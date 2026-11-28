@@ -509,6 +509,32 @@ do
     assert(cues == 3 and trigs == 8, "fishing vectors: " .. cues .. " cues, " .. trigs .. " trigger rows")
 end
 
+-- Mining (WoW Helper's src/mining.rs): the addon's row with the Pickaxe (22) on R2 while R2
+-- mines, and the row WoW Helper plays at a strike (R2 the Strike, 23; L2 the addon's)
+do
+    local SHAPES = { pick = 22, kick = 23 }
+    local trigs = 0
+    for row in io.lines(root .. "/tests/fixtures/helperlink-mining-vectors.txt") do
+        local shape, thead, tdigits = row:match("^trig (%w+) : (.-)%s*:%s*(%d+)%s*$")
+        if shape then
+            local v = {}
+            for num in thead:gmatch("%d+") do v[#v + 1] = tonumber(num) end
+            assert(v[4] == SHAPES[shape], "mining trigger shape: " .. row)
+            local r = { left = { shape = v[1], value = v[2] <= 100 and v[2] / 100 or nil, count = v[3] }, right = { shape = v[4] } }
+            local cells, out = K.EncodeTrigRow(r), {}
+            for c = 1, #cells do out[c] = tostring(cells[c][1] * 4 + cells[c][2] * 2 + cells[c][3]) end
+            assert(table.concat(out) == tdigits, "mining trigger row: " .. row .. " got " .. table.concat(out))
+            local d = assert(K.DecodeTrigRow(cells), "mining trigger row decodes: " .. row)
+            assert(d.right.shape == SHAPES[shape] and d.right.value == nil and d.left.shape == v[1], "mining trigger row: " .. row)
+            trigs = trigs + 1
+        end
+    end
+    assert(trigs == 4, "mining vectors: " .. trigs .. " trigger rows")
+    -- (TriggerStack knows both by heart, the same ids and words as WoW Helper's triggers.txt)
+    local ts = io.open(root .. "/TriggerStack.lua"):read("*a")
+    assert(ts:find('%[22%] = { key = "pick"') and ts:find('%[23%] = { key = "kick"'), "TriggerStack's presets 22 pick, 23 kick")
+end
+
 -- One line (Lab › Strip, full-feel plan 4b): main 34, the light row from 34 (padded to 23,
 -- yellow first), the trigger row from 57: 76 cells; only when WoW Helper says it reads it
 do

@@ -279,6 +279,8 @@ end
 
 -- (the game's: with your Mining skill)
 function S.Prefs() return S.PrefsFor(SkillFor(1)) end
+-- Your Mining skill (nil: not known), read every 10 s at most (Mining.lua: R2 on a vein)
+function S.MiningSkill() return SkillFor(1) end
 
 -- The minimap's measure (its own units) for the readings, or nil
 local function Measure()

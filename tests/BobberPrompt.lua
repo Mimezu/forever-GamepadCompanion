@@ -218,5 +218,38 @@ NamePlateDriverFrame:UpdateSoftTargetIconInternal(f5)
 eq(icon5:GetAtlas(), "Gamepad_Shp_RTrigger_32", "no 64 in the install: R2 at the drawn size")
 atlases = savedAtlases
 
+-- 7. Mining on R2 (Mining.lua): the vein R2 is bound to mine shows R2 too; the bobber and NPCs
+-- as before. Mining's word, stubbed as Fishing's is.
+local mining = false
+ns.Mining = {
+    Bound = function() return mining end,
+    IsVein = function(unit) return UnitIsUnit(unit, "softinteract") and UnitIsGameObject(unit) and (UnitName(unit) or ""):find("Vein") ~= nil end,
+}
+local fv, veinIcon2 = Plate("vein")
+units.vein = { guid = "GameObject-0-4170-0-1-1731-0000ABCD13", name = "Copper Vein", object = true }
+cursorOf.vein = { atlas = "Gamepad_Shp_Square_32" }
+catching = false
+softinteract = "vein"
+NamePlateDriverFrame:UpdateSoftTargetIconInternal(fv)
+eq(veinIcon2:GetAtlas(), "Gamepad_Shp_Square_32", "R2 not mining: Blizzard's prompt on the vein")
+mining = true
+NamePlateDriverFrame:UpdateSoftTargetIconInternal(fv)
+eq(veinIcon2:GetAtlas(), "Gamepad_Shp_RTrigger_64", "R2 mines: the vein shows R2")
+check(P.Active() and P.Interacts("vein"), "R2 interacts with the vein")
+check(not P.Interacts("bobber"), "not with the bobber (R2 isn't catching)")
+-- the vein mined, R2 yours again: Blizzard's prompt back at once
+mining = false
+P.Refresh()
+eq(veinIcon2:GetAtlas(), "Gamepad_Shp_Square_32", "R2 no longer mines: Blizzard's prompt back")
+-- an NPC as the target while R2 mines (the vein left the target): untouched
+mining = true
+local fn, npcIcon2 = Plate("npc")
+units.npc = { guid = "Creature-0-4170-0-1-3332-0000ABCD14", name = "Lumak", object = false }
+cursorOf.npc = { file = "Interface\\Cursor\\Speak" }
+softinteract = "npc"
+NamePlateDriverFrame:UpdateSoftTargetIconInternal(fn)
+eq(npcIcon2:GetTexture(), "Interface\\Cursor\\Speak", "an NPC while R2 mines: Blizzard's prompt, untouched")
+ns.Mining = nil
+
 io.write(string.format("BobberPrompt: %d checks, %d failures\n", checks, failures))
 os.exit(failures == 0 and 0 or 1)
