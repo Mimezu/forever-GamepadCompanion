@@ -211,5 +211,29 @@ check(S.Over(1290, 123, 1150, 20, 200, 200), "on the minimap")
 check(not S.Over(682, 461, 1150, 20, 200, 200), "the free look centre: not")
 check(not S.Over(nil, 1, 0, 0, 1, 1), "no cursor: not")
 
+-- The helper's cursor arriving on the minimap wakes it: the soft cursor on, a point, off again
+do
+    local soft = {}
+    local was = Minimap.SetUsingSoftCursor
+    Minimap.SetUsingSoftCursor = function(_, on) soft[#soft + 1] = on end
+    Minimap.GetLeft = function() return 1150 / MM.es end
+    Minimap.GetBottom = function() return 20 / MM.es end
+    local cx, cy = 682, 461
+    GetCursorPosition = function() return cx, cy end
+    S.WatchMinimapCursor()
+    eq(#soft, 0, "away from the minimap: nothing")
+    cx, cy = 1250, 120
+    S.WatchMinimapCursor()
+    check(soft[1] == true and soft[#soft] == false, "arriving: soft cursor on, then off")
+    local n = #soft
+    S.WatchMinimapCursor()
+    eq(#soft, n, "staying: once per arrival")
+    cx, cy = 682, 461
+    S.WatchMinimapCursor()
+    local lines = table.concat(GamepadCompanionTraceDB.cursor or {}, "\n")
+    check(lines:find("on minimap %(woken%)") ~= nil and lines:find("left minimap %(no tooltip%)") ~= nil, "traced: woken, no tooltip")
+    Minimap.SetUsingSoftCursor = was
+end
+
 io.write(("NodeSense: %d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

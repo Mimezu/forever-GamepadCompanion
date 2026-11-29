@@ -625,7 +625,9 @@ local function Step()
         local way = searches % 4
         local useSoft, deferred
         if known then useSoft, deferred = Store().soft ~= false, Store().deferred == true
-        else useSoft, deferred = way == 1 or way == 3, way >= 2 end
+        -- (always soft on: on 2026-11-28 every minimap tooltip WoW Helper got came after a soft
+        -- on search, and every run of misses after a soft off one)
+        else useSoft, deferred = true, way >= 2 end
         local readings = {}
         if known then readings[1] = known
         elseif deferred then readings = { 1, 2, 8, 9 }
@@ -699,6 +701,22 @@ local function Step()
     end
 end
 S.Step = Step
+
+-- The minimap woken for a hover (2026-11-28): WoW Helper puts the cursor on a dot, but in pad
+-- free look the minimap doesn't take the cursor and shows no tooltip. Every tooltip the helper
+-- got that night came right after a soft cursor search (the soft cursor on, a point read, off
+-- again); the same, done the moment the cursor arrives. Not in the middle of a sweep.
+function S.Kick()
+    if sweep or not (Minimap and Minimap.SetUsingSoftCursor and Minimap.UpdateMouseoverAtPoint) then return false end
+    local m = Measure()
+    SetSoft(true)
+    if m then
+        local px, py = S.READINGS[1][2](0, 0, m)
+        Probe(px, py, nil)
+    end
+    SetSoft(false)
+    return true
+end
 
 -- The reading forgotten (a client update, a wrong guess): searched again
 function S.Forget()
@@ -782,8 +800,8 @@ do
     -- The game's modes while WoW Helper's cursor is on the minimap (2026-11-28): the cursor
     -- arriving there and leaving, and every change of free look, mouse look or the pad's cursor
     -- meanwhile, each a line with GetTime to the ms, so a hover's tooltip (the helper's log) can
-    -- be laid against what the game did. It only reads (0.84.2's free look switch is gone: it
-    -- turned free look off and still no tooltip showed).
+    -- be laid against what the game did. On arrival the minimap is woken (S.Kick); 0.84.2's free
+    -- look switch is gone (it turned free look off and still no tooltip showed).
     function S.Over(x, y, left, bottom, w, h)
         return (x and left and bottom and w and h and x >= left and x <= left + w and y >= bottom and y <= bottom + h) and true or false
     end
@@ -796,12 +814,27 @@ do
         local l, b, w, h = Get(m.GetLeft, m), Get(m.GetBottom, m), Get(m.GetWidth, m), Get(m.GetHeight, m)
         return S.Over(x, y, (l or 0) * k, (b or 0) * k, (w or 0) * k, (h or 0) * k) and l ~= nil, x, y
     end
-    local wasOn, wasModes = false, nil
+    -- (the minimap's own tooltip: the game's GameTooltip owned by UIParent, shown)
+    local function TipShown()
+        local t = GameTooltip
+        return type(t) == "table" and Get(t.IsShown, t) and Get(t.GetOwner, t) == UIParent and true or false
+    end
+    local wasOn, wasModes, tipSeen = false, nil, false
     function S.WatchMinimapCursor()
         local on, x, y = OnMinimap()
+        if on and wasOn and not tipSeen and TipShown() then
+            tipSeen = true
+            Line(("%.3f tooltip shown"):format(Get(GetTime) or 0))
+        end
         local modes = ("freelook %s mlook %s padcursor %s"):format(B(Get(IsGamePadFreelookEnabled)), B(Get(IsMouselooking)), B(Get(IsGamePadCursorControlEnabled)))
         if on == wasOn and (not on or modes == wasModes) then return end
         local what = on ~= wasOn and (on and "on minimap" or "left minimap") or "modes changed"
+        if on and not wasOn then
+            tipSeen = TipShown()
+            if S.Kick and S.Kick() then what = what .. " (woken)" end
+        elseif wasOn and not on then
+            what = what .. (tipSeen and " (tooltip)" or " (no tooltip)")
+        end
         wasOn, wasModes = on, modes
         Line(("%.3f %s: %s cursor %s"):format(Get(GetTime) or 0, what, modes, x and ("%d,%d"):format(x, y) or "-"))
     end

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.4 (2026-11-28)
+
+- WoW Helper's node hovers: the minimap is woken the moment the helper's cursor arrives (the soft cursor on and off, as the background search does): that night every tooltip the helper got came right after such a search, none without. The background search always runs that way now. The trace notes whether each hover showed a tooltip
+
 ## 0.84.3 (2026-11-28)
 
 - The free look switch for WoW Helper's hovers is gone (the tooltip still didn't show); the cursor trace now records the game's modes, to the ms, while the helper's cursor is on the minimap. Reads only
