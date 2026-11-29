@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.78.1 (2026-11-28)
+
+- WoW Helper 0.78.1: Send report (tray menu, Pad page), sent by itself every hour of play and at session end; addons update with WoW open (then /reload); the HD switch read right with no light row; Ten Minute Goblin and BindCards on the Addons page.
+
 ## 0.78.0 (2026-11-27)
 
 - **Compass arrows stay while you stand.** The compact line carries a world section with the map row (second header flag 2, 47 bits: the zone's uiMapID, where you stand in world yards (UnitPosition, half a yard a step), whether the minimap shows, is faded or hidden, and whether you move) once WoW Helper says it reads it (`WowHelperData.compactWorld = 1`). The map row then keeps coming while Frame Gambit fades the minimap out, with the state in it; WoW Helper stops reading the faded minimap and keeps drawing the arrows it knows, turned with the camera, until it shows again. WoW Helper keeps its nodes in yards from the position (exact, no drift; trusted once it agrees with the dots' own moves), and learns which ore kinds each zone has shown (hovers, gathers): a zone with one kind names new dots without a hover. Without that helper (or outside the compact line) the row stops as before. 23 cells bare, 68 at most.
