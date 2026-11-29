@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.87.0 (2026-11-29)
+
+- Herbalism, as mining: an herb in front and R2 picks it (Setup > Fishing > Herbs; no Pickaxe feel, that stays mining's). Each classic herb is its own kind on the node row, so WoW Helper colours its arrow with the plant's own hue (all herbs still share one Track / Mute choice). The herb card: after each herb, what you picked, this trip's plants and herbs, and the trip's worth and gold per hour (one trip for mining and herbs together). Setup's Ore card is now Cards (ore and herb)
+
 ## 0.86.0 (2026-11-29)
 
 - Auctionator's Selling tab on the pad (the ring of Mimezu's windows, MimezuPad): the d-pad walks your bag items, the sale panel and the price list; A on an item selects it and the ring waits on Post once the price is in; A on a price row takes that price; left / right step Price (a tenth of its first figure) and Quantity; L2 / R2 the three price lists; B closes the auction house. Out of combat only

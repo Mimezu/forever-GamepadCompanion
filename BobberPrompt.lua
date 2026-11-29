@@ -48,20 +48,22 @@ function P.Catching()
     local F = ns.Fishing
     return F ~= nil and type(F.Catching) == "function" and F.Catching() == true
 end
--- R2 mines now (a vein in front, R2 bound to Interact: Mining.lua)
+-- R2 mines or picks now (a vein or an herb in front, R2 bound to Interact: Mining.lua)
 function P.Mining()
     local M = ns.Mining
+    if M ~= nil and type(M.Gathering) == "function" then return M.Gathering() == true end
     return M ~= nil and type(M.Bound) == "function" and M.Bound() == true
 end
 function P.IsVein(unit)
     local M = ns.Mining
+    if M ~= nil and type(M.IsNode) == "function" then return M.IsNode(unit) == true end
     return M ~= nil and type(M.IsVein) == "function" and M.IsVein(unit) == true
 end
 
 -- Who R2 interacts with: each a state and the object it holds for
 P.WHO = {
     { active = P.Catching, is = P.IsBobber },   -- fishing: the bobber while R2 catches
-    { active = P.Mining, is = P.IsVein },        -- mining: the vein while R2 mines
+    { active = P.Mining, is = P.IsVein },        -- gathering: the vein or herb while R2 mines or picks
 }
 -- R2 is bound to interact with something now
 function P.Active()

@@ -86,7 +86,19 @@ eq(S.Kind("Strange Vein", 1).kind, 0, "an ore the list doesn't know: named, kind
 eq(S.Kind("Alberich", 1), nil, "a player's name: no node")
 eq(S.Kind("Mithril Deposit", 2), nil, "an ore while finding herbs: no")
 eq(S.Kind("Khadgar's Whisker", 2).word, "khadgarswhisker", "an herb, its word")
-eq(S.Kind("Khadgar's Whisker", 2).kind, 32, "herbs: kind 32")
+eq(S.Kind("Khadgar's Whisker", 2).kind, 27, "an herb: its own kind (WoW Helper colours it)")
+eq(S.Kind("Peacebloom", 2).kind, 14, "the first herb: 14")
+eq(S.Kind("Black Lotus", 2).kind, 42, "the last: 42 (32 skipped)")
+do
+    local seen = {}
+    for i in ipairs(S.HERBS) do
+        local k = S.HerbKind(i)
+        check(not seen[k] and k ~= 32 and k ~= 48 and k > 13 and k < 64 and S.IsHerb(k), "herb " .. i .. ": its own kind")
+        seen[k] = true
+    end
+end
+check(S.Wanted(S.Kind("Peacebloom", 2), "herb") and not S.Wanted(S.Kind("Peacebloom", 2), "ore"), "an herb is wanted as herb, not ore")
+check(S.Wanted(S.Kind("Strange Vein", 1), "ore"), "an unknown vein is still ore")
 eq(S.Kind("Chest", 3).kind, 48, "treasure")
 
 -- Hits to dots, picks ------------------------------------------------------------------------------

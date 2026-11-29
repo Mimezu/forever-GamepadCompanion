@@ -32,7 +32,8 @@ S.ORES = {
     { "incendicite mineral vein", 11, 65, "incendicite" }, { "lesser bloodstone deposit", 12, 75, "bloodstone" },
     { "indurium mineral vein", 13, 150, "indurium" },
 }
--- Herbs (classic): the name and the skill; all kind 32 on the row, wanted by their own word
+-- Herbs (classic): the name and the skill; each its own kind on the row (S.HerbKind: WoW Helper
+-- colours each), wanted by their own word
 S.HERBS = {
     { "peacebloom", 1 }, { "silverleaf", 1 }, { "earthroot", 15 }, { "mageroyal", 50 }, { "briarthorn", 70 },
     { "stranglekelp", 85 }, { "bruiseweed", 100 }, { "wild steelbloom", 115 }, { "grave moss", 120 },
@@ -43,6 +44,11 @@ S.HERBS = {
     { "plaguebloom", 285 }, { "icecap", 290 }, { "black lotus", 300 },
 }
 S.HERB, S.TREASURE = 32, 48
+
+-- The i-th herb's kind (S.HERBS' order): 14-31, then 33-42 (32 stays "an herb", 48 treasure; the
+-- row's kind is 6 bits). WoW Helper's NamedNode::herb_kind is the same
+function S.HerbKind(i) return i <= 18 and 13 + i or 14 + i end
+function S.IsHerb(kind) return type(kind) == "number" and kind >= 14 and kind <= 42 end
 
 local function Word(name) return (name:gsub("[%s'%-]", "")) end
 
@@ -61,8 +67,8 @@ function S.Kind(line, tracking)
         -- (an ore the list doesn't know: named, gold arrow)
         if low:find(" vein$") or low:find(" deposit$") then return { kind = 0, skill = 0, word = Word(low), name = line } end
     elseif tracking == 2 then
-        for _, h in ipairs(S.HERBS) do
-            if low == h[1] then return { kind = S.HERB, skill = h[2], word = Word(h[1]), name = line } end
+        for i, h in ipairs(S.HERBS) do
+            if low == h[1] then return { kind = S.HerbKind(i), skill = h[2], word = Word(h[1]), name = line } end
         end
     elseif tracking == 3 then
         return { kind = S.TREASURE, skill = 0, word = "treasure", name = line }
@@ -98,8 +104,8 @@ end
 function S.Wanted(node, want)
     if want == nil or want == "" or want == "any" then return true end
     if want == node.word then return true end
-    if want == "herb" and node.kind == S.HERB then return true end
-    if want == "ore" and node.kind and node.kind < S.HERB then return true end
+    if want == "herb" and S.IsHerb(node.kind) then return true end
+    if want == "ore" and node.kind and node.kind <= 13 then return true end
     return false
 end
 
@@ -281,6 +287,8 @@ end
 function S.Prefs() return S.PrefsFor(SkillFor(1)) end
 -- Your Mining skill (nil: not known), read every 10 s at most (Mining.lua: R2 on a vein)
 function S.MiningSkill() return SkillFor(1) end
+-- Your Herbalism skill, the same (Mining.lua: R2 on an herb)
+function S.HerbSkill() return SkillFor(2) end
 
 -- The minimap's measure (its own units) for the readings, or nil
 local function Measure()

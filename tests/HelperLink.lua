@@ -888,6 +888,7 @@ do
     assert(bit(116) == 1 and bit(117) == 0, "Mithril: track")
     assert(bit(101 + 27 + 2) == 0, "Rich Thorium: not gatherable")
     assert(K.NodeSlot(6) == 5 and K.NodeSlot(32) == 13 and K.NodeSlot(48) == 14 and K.NodeSlot(0) == nil, "slots")
+    assert(K.NodeSlot(14) == 13 and K.NodeSlot(42) == 13 and K.NodeSlot(43) == nil, "every herb: the herbs' slot")
     local chosen = p
     ns.NodeSense = { Prefs = function() return chosen end }
     WowHelperData = { mapRow = 2, nodeRow = 2 }

@@ -1,8 +1,9 @@
--- The ore card: the catch card's slip (FishingToast.lua), for mining. Each vein's loot: what
--- came out of the rock, this trip's haul, and what it is worth.
+-- The ore and herb cards: the catch card's slip (FishingToast.lua), for gathering. Each vein's
+-- or herb's loot: what came out, this trip's haul of that kind, and the whole trip's worth.
 --
--- A trip: from the first vein to the next rest. It ends when you rest in a town or an inn
--- (back to sell) or after 30 minutes without a vein; the next vein starts a new one. The worth:
+-- A trip: from the first vein or herb to the next rest, mining and herbs together. It ends when
+-- you rest in a town or an inn (back to sell) or after 30 minutes without a node; the next node
+-- starts a new one. The worth:
 -- each item's usual auction price as Ten Minute Goblin reads it (Auctionator, its hourly data,
 -- TSM), else Auctionator's or TSM's own, else the vendor's; priced when mined, so a trip's sum
 -- never moves. The hour's rate shows once a trip is 10 minutes old.
@@ -20,9 +21,9 @@ end
 local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) or false end
 
 ---------------------------------------------------------------------------
--- The ledger (CharDB.mineJournal)
---   kinds[id]  { name, icon, q, items, first }
---   trip       { start, last, veins, items = { [id] = n }, value (copper), rested, guids = { [guid] = true } }
+-- The ledger (CharDB.gatherJournal)
+--   kinds[id]  { name, icon, q, items, first, what ("mine" | "herb") }
+--   trip       { start, last, veins, plants, items = { [id] = n }, value (copper), rested, guids = { [guid] = true } }
 --   trips      { { start, stop, veins, items, value } } the last TRIPS_MAX
 ---------------------------------------------------------------------------
 MC.TRIP_GAP = 30 * 60     -- s without a vein: a new trip
@@ -46,8 +47,8 @@ end
 local function Trip(db, now)
     local t = db.trip
     if type(t) == "table" and not t.rested and tonumber(t.last) and now - t.last <= MC.TRIP_GAP then return t, false end
-    if type(t) == "table" and (tonumber(t.veins) or 0) > 0 then
-        table.insert(db.trips, { start = t.start, stop = t.last, veins = t.veins, items = Count(t.items), value = t.value })
+    if type(t) == "table" and ((tonumber(t.veins) or 0) + (tonumber(t.plants) or 0)) > 0 then
+        table.insert(db.trips, { start = t.start, stop = t.last, veins = t.veins, plants = t.plants, items = Count(t.items), value = t.value })
         while #db.trips > MC.TRIPS_MAX do table.remove(db.trips, 1) end
     end
     t = { start = now, last = now, veins = 0, items = {}, value = 0, guids = {} }
@@ -61,16 +62,19 @@ function MC.Rest(db)
     if type(db.trip) == "table" then db.trip.rested = true end
 end
 
--- One loot window from a vein: items { { id, name, icon, q, n } }, the time, the vein's GUID
--- (nil: each window a vein), price(id) -> copper or nil. Returns { items (as given, with
--- first = new to the ledger and value), value (this window's), trip, newTrip }
-function MC.Record(db, items, now, guid, price)
+-- One loot window from a node: items { { id, name, icon, q, n } }, the time, the node's GUID
+-- (nil: each window a node), price(id) -> copper or nil, what ("mine", the default, or "herb").
+-- Returns { items (as given, with first = new to the ledger and value), value (this window's),
+-- trip, newTrip, what }
+function MC.Record(db, items, now, guid, price, what)
+    what = what == "herb" and "herb" or "mine"
     db = MC.Fresh(db)
     if type(items) ~= "table" or #items == 0 then return nil end
     local trip, newTrip = Trip(db, now)
     if type(trip.guids) ~= "table" then trip.guids = {} end
     if not guid or not trip.guids[guid] then
-        trip.veins = (trip.veins or 0) + 1
+        local key = what == "herb" and "plants" or "veins"
+        trip[key] = (trip[key] or 0) + 1
         if guid then trip.guids[guid] = true end
     end
     trip.last = now
@@ -84,6 +88,7 @@ function MC.Record(db, items, now, guid, price)
             if first then k = { items = 0, first = now }; db.kinds[id] = k end
             k.name, k.icon, k.q = item.name or k.name, item.icon or k.icon, tonumber(item.q) or k.q
             k.items = (k.items or 0) + n
+            k.what = what
             local each = price and tonumber(price(id)) or nil
             local worth = each and math.floor(each * n) or 0
             value = value + worth
@@ -92,7 +97,7 @@ function MC.Record(db, items, now, guid, price)
         end
     end
     trip.value = (trip.value or 0) + value
-    return { items = out, value = value, trip = trip, newTrip = newTrip }
+    return { items = out, value = value, trip = trip, newTrip = newTrip, what = what }
 end
 
 ---------------------------------------------------------------------------
@@ -117,15 +122,26 @@ end
 
 local function Plural(n, word) return n .. " " .. (n == 1 and word or word .. "s") end
 
--- The trip's haul in a few words: "7 veins · 41 ore · 12 stone · 3 gems"
-function MC.Haul(trip, kinds)
+-- The trip's haul of one kind in a few words: "7 veins \194\183 41 ore \194\183 12 stone \194\183 3 gems",
+-- or for herbs "5 plants \194\183 14 herbs"
+function MC.Haul(trip, kinds, what)
+    local dot = "  \194\183  "
+    if what == "herb" then
+        local n = 0
+        for id, c in pairs(trip.items or {}) do
+            local k = kinds and kinds[id]
+            if k and k.what == "herb" then n = n + c end
+        end
+        return Plural(trip.plants or 0, "plant") .. dot .. Plural(n, "herb")
+    end
     local by = { ore = 0, stone = 0, gem = 0 }
     for id, n in pairs(trip.items or {}) do
         local k = kinds and kinds[id]
-        local sort = MC.Sort(k and k.name)
-        by[sort] = by[sort] + n
+        if not (k and k.what == "herb") then
+            local sort = MC.Sort(k and k.name)
+            by[sort] = by[sort] + n
+        end
     end
-    local dot = "  \194\183  "
     local words = { Plural(trip.veins or 0, "vein") }
     if by.ore > 0 then words[#words + 1] = by.ore .. " ore" end
     if by.stone > 0 then words[#words + 1] = by.stone .. " stone" end
@@ -145,16 +161,17 @@ function MC.Worth(trip, now)
     return text
 end
 
-local VEIN_MARKS = { [10] = "TEN VEINS", [25] = "TWENTY-FIVE VEINS", [50] = "FIFTY VEINS", [100] = "A HUNDRED VEINS" }
+local MARKS = { [10] = "TEN", [25] = "TWENTY-FIVE", [50] = "FIFTY", [100] = "A HUNDRED" }
 
 -- The card's words for one window (MC.Record's): { kicker, title, line1, line2, line3, hold,
--- icon, q }. The title: the first item; line 1: what else came out, or a first; line 2: the
--- trip's haul; line 3: its worth
+-- icon, q }. The title: the ore (or the first item); line 1: what else came out, or a first;
+-- line 2: the trip's haul of this kind; line 3: the whole trip's worth
 function MC.Words(rec, kinds, place, now)
     local items = rec.items
+    local herb = rec.what == "herb"
     local main = items[1]
     for _, it in ipairs(items) do
-        if MC.Sort(it.name) == "ore" then main = it; break end
+        if not herb and MC.Sort(it.name) == "ore" then main = it; break end
     end
     local w = { title = (main.n > 1 and (main.n .. " ") or "") .. (main.name or "?"), icon = main.icon, q = main.q, hold = 5 }
     local rest, rare, new = {}, nil, nil
@@ -163,17 +180,17 @@ function MC.Words(rec, kinds, place, now)
         if it.first then new = new or it end
         if (it.q or 1) >= 2 and (not rare or (it.q or 1) > (rare.q or 1)) then rare = it end
     end
-    local veins = rec.trip.veins or 0
+    local nodes = (herb and rec.trip.plants or rec.trip.veins) or 0
     if new then
         w.kicker, w.hold = "FIRST OF ITS KIND", 7
     elseif rare then
         w.kicker, w.hold = (rare.q or 1) >= 3 and "A RARE FIND" or "A FINE FIND", 6
-    elseif VEIN_MARKS[veins] then
-        w.kicker, w.hold = VEIN_MARKS[veins], 6
+    elseif MARKS[nodes] then
+        w.kicker, w.hold = MARKS[nodes] .. (herb and " PLANTS" or " VEINS"), 6
     elseif rec.newTrip then
         w.kicker = "A NEW TRIP"
     else
-        w.kicker = (place and place ~= "" and place ~= "?") and place:upper() or "A VEIN"
+        w.kicker = (place and place ~= "" and place ~= "?") and place:upper() or (herb and "AN HERB" or "A VEIN")
     end
     if #rest > 0 then
         w.line1 = "And " .. table.concat(rest, ", ")
@@ -182,7 +199,7 @@ function MC.Words(rec, kinds, place, now)
     elseif (rec.value or 0) > 0 then
         w.line1 = "Worth " .. MC.Money(rec.value)
     end
-    w.line2 = MC.Haul(rec.trip, kinds)
+    w.line2 = MC.Haul(rec.trip, kinds, rec.what)
     w.line3 = MC.Worth(rec.trip, now)
     return w
 end
@@ -211,8 +228,8 @@ end
 
 function MC.DB()
     local char = ns.Shared.CharDB()
-    char.mineJournal = MC.Fresh(char.mineJournal)
-    return char.mineJournal
+    char.gatherJournal = MC.Fresh(char.gatherJournal)
+    return char.gatherJournal
 end
 
 function MC.Enabled()
@@ -249,7 +266,8 @@ end
 
 function MC.Show(w)
     if not card then card = Build() end
-    T.FillSlip(card, w, w.icon or "Interface\\Icons\\INV_Ore_Copper_01", T.RINGS[w.q or 1] or T.RINGS[1])
+    local icon = w.icon or (w.herb and "Interface\\Icons\\INV_Misc_Flower_02" or "Interface\\Icons\\INV_Ore_Copper_01")
+    T.FillSlip(card, w, icon, T.RINGS[w.q or 1] or T.RINGS[1])
     card.line3:SetText(w.line3 or "")
     motion.Show(w.hold or 5)
     MC.shown = w
@@ -258,17 +276,21 @@ end
 
 function MC.Step(elapsed) return motion and motion.Step(elapsed) end
 
--- The vein just mined: a Mining cast that ended well a moment ago
+-- The node just gathered: a Mining or Herb Gathering cast that ended well a moment ago
 MC.MINED_WITHIN = 5
-local minedAt = -100
-local MINING = { [2575] = true, [2576] = true, [3564] = true, [10248] = true, [29354] = true }
-function MC.IsMining(spellID)
-    if spellID == nil or Secret(spellID) then return false end
-    if MINING[spellID] then return true end
+local minedAt, minedWhat = -100, nil
+local SPELLS = { [2575] = "mine", [2576] = "mine", [3564] = "mine", [10248] = "mine", [29354] = "mine",
+    [2366] = "herb", [2368] = "herb", [3570] = "herb", [11993] = "herb", [28695] = "herb" }
+local NAMES = { ["Mining"] = "mine", ["Herb Gathering"] = "herb" }
+-- What a cast gathers: "mine", "herb" or nil
+function MC.Gathers(spellID)
+    if spellID == nil or Secret(spellID) then return nil end
+    if SPELLS[spellID] then return SPELLS[spellID] end
     local name = (C_Spell and Call(C_Spell.GetSpellName, spellID)) or Call(GetSpellInfo, spellID)
-    return type(name) == "string" and not Secret(name) and name == "Mining"
+    return type(name) == "string" and not Secret(name) and NAMES[name] or nil
 end
-function MC.Mined(at) minedAt = at end
+function MC.IsMining(spellID) return MC.Gathers(spellID) == "mine" end
+function MC.Mined(at, what) minedAt, minedWhat = at, what or "mine" end
 
 local lastAt, lastKey = -1, nil
 -- A loot window: a vein's when a Mining cast just ended. items: J.Loot's; clock: GetTime
@@ -282,13 +304,16 @@ function MC.Loot(items, clock, now, guid)
     if lastKey == key and clock - lastAt < 1 then return nil end
     lastAt, lastKey = clock, key
     minedAt = -100
+    local what = minedWhat
     now = now or Call(time) or 0
     local db = MC.DB()
-    local rec = MC.Record(db, items, now, guid, MC.Price)
+    local rec = MC.Record(db, items, now, guid, MC.Price, what)
     if not rec or not MC.Enabled() then return nil end
     local place = Call(GetSubZoneText) or ""
     if place == "" then place = Call(GetZoneText) or "" end
-    return MC.Show(MC.Words(rec, db.kinds, place, now))
+    local w = MC.Words(rec, db.kinds, place, now)
+    w.herb = rec.what == "herb"
+    return MC.Show(w)
 end
 
 local function Source()
@@ -302,7 +327,8 @@ for _, ev in ipairs({ "LOOT_READY", "LOOT_OPENED", "PLAYER_UPDATE_RESTING" }) do
 pcall(events.RegisterUnitEvent, events, "UNIT_SPELLCAST_SUCCEEDED", "player")
 events:SetScript("OnEvent", function(_, event, _, _, spellID)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
-        if MC.IsMining(spellID) then MC.Mined(Call(GetTime) or 0) end
+        local what = MC.Gathers(spellID)
+        if what then MC.Mined(Call(GetTime) or 0, what) end
     elseif event == "PLAYER_UPDATE_RESTING" then
         if Call(IsResting) then MC.Rest(MC.DB()) end
     else

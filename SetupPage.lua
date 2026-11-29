@@ -508,17 +508,25 @@ local function BuildFishing(frame)
         Refresh()
     end, 95)
     if mine then S.Tooltip(mine, "Mining", "A vein ahead: R2 mines") end
-    -- (the ore card, MiningCard.lua: each vein's haul, the trip's and its worth)
+    -- Herbs (Mining.lua): an herb ahead, R2 picks it
+    local herbs = M and S.NewCheck(card, "Herbs", 120, -150, function(self)
+        M.Settings().herbs = self:GetChecked() == true
+        M.Apply()
+        Refresh()
+    end, 95)
+    if herbs then S.Tooltip(herbs, "Herbs", "An herb ahead: R2 picks") end
+    -- (the ore and herb cards, MiningCard.lua: each node's haul, the trip's and its worth)
     local MCd = ns.MiningCard
-    local oreCard = MCd and S.NewCheck(card, "Ore card", 120, -150, function(self)
+    local oreCard = MCd and S.NewCheck(card, "Cards", 228, -150, function(self)
         MCd.SetEnabled(self:GetChecked() == true)
     end, 95)
-    if oreCard then S.Tooltip(oreCard, "Ore card", "Above the float") end
+    if oreCard then S.Tooltip(oreCard, "Ore and herb cards", "Above the float") end
     pg.refresh[#pg.refresh + 1] = function()
         local s = F.Settings()
         r2:SetChecked(s.r2 ~= false)
         l2:SetChecked(s.l2 ~= false)
         if mine then mine:SetChecked(M.Settings().r2 ~= false) end
+        if herbs then herbs:SetChecked(M.Settings().herbs ~= false) end
         if oreCard then oreCard:SetChecked(MCd.Enabled()) end
         ring:SetChecked(FL.Setting().castRing ~= false)
         local setting = FL.Setting().lure or "auto"

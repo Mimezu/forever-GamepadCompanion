@@ -11,6 +11,10 @@
 -- ground, with Mining known; a vein above your skill is bound anyway (the game says why).
 -- A pole in hand: fishing wins, R2 is the line (Fishing.lua).
 --
+-- Herbs the same way (2026-11-29): an herb in front (NodeSense's S.HERBS), Herbalism known, the
+-- Herbs switch on: R2 picks it (Interact). Only mining's R2 is the Pickaxe (M.Bound); picking
+-- is M.Gathering.
+--
 -- Felt: WoW Helper reads R2's pick on the trigger row (TriggerStack.lua sends the Pickaxe shape,
 -- 22, while R2 mines) and plays a kick (23) on R2 at each strike of a mining cast it times
 -- (src/mining.rs). The vein's prompt over it shows R2 (BobberPrompt.lua).
@@ -38,6 +42,7 @@ function M.Settings()
     if type(char.mining) ~= "table" then char.mining = {} end
     local s = char.mining
     if s.r2 == nil then s.r2 = true end
+    if s.herbs == nil then s.herbs = true end
     return s
 end
 
@@ -61,12 +66,42 @@ function M.Want(enabled, vein, poleOn, fit)
     return "mine"
 end
 
+-- The herb a game object's name is: NodeSense's herb ({ kind, skill, word, name }), or nil
+function M.Herb(name)
+    local S = ns.NodeSense
+    if not (S and S.Kind) or type(name) ~= "string" or Secret(name) then return nil end
+    return S.Kind(name, 2)
+end
+
+-- What R2 runs with an herb in front: "herb" or nil. The same rules as a vein's (fit.herbalism:
+-- the skill known)
+function M.WantHerb(enabled, herb, poleOn, fit)
+    if not (enabled and herb) or poleOn then return nil end
+    fit = fit or {}
+    if fit.combat or fit.dead or fit.taxi or fit.herbalism == false then return nil end
+    return "herb"
+end
+
 -- Is `unit` the soft-interact target, a game object, a vein
 function M.IsVein(unit)
     if not unit then return false end
     if not Call(UnitIsUnit, unit, "softinteract") then return false end
     if not Call(UnitIsGameObject, unit) then return false end
     return M.Vein(Call(UnitName, unit)) ~= nil
+end
+
+-- Is `unit` the soft-interact target, a game object, a vein or an herb (BobberPrompt: R2's prompt)
+function M.IsNode(unit)
+    if M.IsVein(unit) then return true end
+    if not unit or not Call(UnitIsUnit, unit, "softinteract") then return false end
+    if not Call(UnitIsGameObject, unit) then return false end
+    return M.Herb(Call(UnitName, unit)) ~= nil
+end
+
+-- The herb in front now (the soft-interact target), or nil
+function M.FrontHerb()
+    if not Call(UnitIsGameObject, "softinteract") then return nil end
+    return M.Herb(Call(UnitName, "softinteract"))
 end
 
 -- The vein in front now (the soft-interact target), or nil. (No UnitExists: in game it says
@@ -84,6 +119,7 @@ function M.Fit()
         dead = Call(UnitIsDeadOrGhost, "player") and true or false,
         taxi = Call(UnitOnTaxi, "player") and true or false,
         mining = (S and S.MiningSkill and S.MiningSkill()) ~= nil,
+        herbalism = (S and S.HerbSkill and S.HerbSkill()) ~= nil,
     }
 end
 
@@ -102,12 +138,14 @@ owner:SetAttribute("_onstate-fight", [[ if newstate == "on" then self:ClearBindi
 M.FIGHT_CONDITION = "[combat] on; off"
 
 local bound = {}            -- M.KEY -> what it runs now (Sh.Claim keeps it on top)
-local current = nil         -- "mine" or nil
+local current = nil         -- "mine", "herb" or nil
 local listeners = {}
 local loggedIn = false
 
 -- R2 mines now (bound to Interact: a vein in front)
 function M.Bound() return current == "mine" end
+-- R2 mines or picks now (bound to Interact: a vein or an herb in front)
+function M.Gathering() return current ~= nil end
 -- Called whenever what R2 runs changes (BobberPrompt.lua: the vein's prompt)
 function M.OnChange(fn) listeners[#listeners + 1] = fn end
 -- (the trigger row: R2's pick is the Pickaxe while R2 mines, TriggerStack.Send)
@@ -130,7 +168,8 @@ local gate = Sh.BindGate(Held, Grace, Now, function() M.Apply() end)
 
 function M.Apply()
     if gate.Fighting() then return false end
-    local want = M.Want(M.Settings().r2, M.Front(), PoleOn(), M.Fit())
+    local s, poleOn, fit = M.Settings(), PoleOn(), M.Fit()
+    local want = M.Want(s.r2, M.Front(), poleOn, fit) or M.WantHerb(s.herbs, M.FrontHerb(), poleOn, fit)
     -- (nothing to change: the binding stays as it is, R2 held or not)
     if want == current then gate.Idle(); return true end
     -- (never mid-press: R2 held, the change waits till it has been up GRACE)

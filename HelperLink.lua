@@ -488,12 +488,13 @@ end
 -- The node row (NodeSense.lua -> WoW Helper's node compass: what each minimap dot is): 54 cells,
 -- cyan first, 159 bits LE: version 0-1 (1), count 2-4 (0-6), then 6 nodes of 24 bits from bit 5
 -- (unused all zero): dx + 128 (8 bits: the dot from the minimap's centre, rightward, radius/127
--- units), dy + 128 (8: downward), kind (6: S.ORES' numbers, 32 an herb, 48 treasure, 0 unknown),
+-- units), dy + 128 (8: downward), kind (6: S.ORES' numbers, 14-31 and 33-42 the herbs (S.HerbKind),
+-- 32 an herb, 48 treasure, 0 unknown),
 -- wanted (1), gatherable (1); CRC-8 over bits 0-148 at 149-156, spare 157-158. Six rows up
 -- (stacked) or from cell 117 (one line: 171 cells); drawn only while the map row is and
 -- WowHelperData.nodeRow is 1.
 -- Version 2 (WowHelperData.nodeRow = 2): 4 nodes at most, then from bit 101 each kind's choice
--- (Setup > Nodes), 3 bits a slot (the veins 1-13 at 0-12, herbs 13, treasure 14): mode (2 bits:
+-- (Setup > Nodes), 3 bits a slot (the veins 1-13 at 0-12, every herb 13, treasure 14): mode (2 bits:
 -- 0 show, 1 track, 2 mute), gatherable by your skill (1).
 K.NODE_CELLS = 54
 K.NODE_MARKER = { 0, 1, 1 }   -- cyan
@@ -503,7 +504,8 @@ K.NODE_MAX, K.NODE_MAX_V2, K.PREFS_AT, K.NODE_SLOTS = 6, 4, 101, 15
 function K.NodeSlot(kind)
     if type(kind) ~= "number" then return nil end
     if kind >= 1 and kind <= 13 then return kind - 1 end
-    if kind == 32 then return 13 end
+    -- (every herb shares one choice: Setup > Nodes > Herbs)
+    if kind == 32 or (kind >= 14 and kind <= 42) then return 13 end
     if kind == 48 then return 14 end
 end
 

@@ -129,26 +129,26 @@ eq(w.line3, "About " .. MC.Money(value) .. "  \194\183  " .. MC.Money(value * 2)
 char = {}
 loot = { { 2772, "Iron Ore", 1, 2 } }
 Fire("LOOT_READY")
-eq(char.mineJournal, nil, "loot with no Mining cast: not a vein")
+eq(char.gatherJournal, nil, "loot with no Mining cast: not a vein")
 Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2575)
 clock = clock + 2
 Fire("LOOT_READY")
-eq(char.mineJournal and char.mineJournal.trip.veins, 1, "after Mining: a vein")
+eq(char.gatherJournal and char.gatherJournal.trip.veins, 1, "after Mining: a vein")
 eq(MC.shown and MC.shown.title, "2 Iron Ore", "the card shows the haul")
 Fire("LOOT_OPENED")
-eq(char.mineJournal.trip.items[2772], 2, "the same window read twice: counted once")
+eq(char.gatherJournal.trip.items[2772], 2, "the same window read twice: counted once")
 Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 99999)
 clock = clock + 10
 Fire("LOOT_READY")
-eq(char.mineJournal.trip.items[2772], 2, "a Mining cast long ago: not this loot")
+eq(char.gatherJournal.trip.items[2772], 2, "a Mining cast long ago: not this loot")
 Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 99999)
 clock = clock + 1
 source = "GameObject-0-1-2-3-1735-200"
 Fire("LOOT_READY")
-eq(char.mineJournal.trip.veins, 2, "a Mining cast by name: a vein")
+eq(char.gatherJournal.trip.veins, 2, "a Mining cast by name: a vein")
 resting = true
 Fire("PLAYER_UPDATE_RESTING")
-eq(char.mineJournal.trip.rested, true, "a rest in town noted")
+eq(char.gatherJournal.trip.rested, true, "a rest in town noted")
 -- the switch
 MC.SetEnabled(false)
 eq(MC.Enabled(), false, "the card off")
@@ -158,7 +158,50 @@ clock = clock + 1
 source = "GameObject-0-1-2-3-1735-300"
 Fire("LOOT_READY")
 eq(MC.shown, nil, "off: no card")
-eq(#char.mineJournal.trips, 1, "but the ledger still kept (the rest ended the trip)")
+eq(#char.gatherJournal.trips, 1, "but the ledger still kept (the rest ended the trip)")
+
+-- Herbs: the same card, its own haul, the trip shared with mining ---------------------------------
+do
+    local db = {}
+    local function P(id) return ({ [2447] = 800, [765] = 300, [2772] = 4500 })[id] end
+    local peace = { id = 2447, name = "Peacebloom", icon = "p", q = 1, n = 2 }
+    local rec = MC.Record(db, { peace }, 5000, "h1", P, "herb")
+    eq(rec.what, "herb", "an herb's window")
+    eq(rec.trip.plants, 1, "one plant")
+    eq(rec.trip.veins or 0, 0, "no vein")
+    local w = MC.Words(rec, db.kinds, "Elwynn", 5000)
+    eq(w.title, "2 Peacebloom", "the herb's title")
+    eq(w.line2, "1 plant  \194\183  2 herbs", "the herbs' haul")
+    eq(w.line3, "About 16s", "its worth")
+    rec = MC.Record(db, { { id = 2772, name = "Iron Ore", n = 1 } }, 5100, "v1", P, "mine")
+    eq(rec.newTrip, false, "a vein after an herb: the same trip")
+    w = MC.Words(rec, db.kinds, "Elwynn", 5100)
+    eq(w.line2, "1 vein  \194\183  1 ore", "the ore card counts only ore")
+    eq(w.line3, "About 61s", "the worth is the whole trip's")
+    rec = MC.Record(db, { peace, { id = 765, name = "Silverleaf", n = 1 } }, 5200, "h2", P, "herb")
+    w = MC.Words(rec, db.kinds, "Elwynn", 5200)
+    eq(w.line1, "And Silverleaf", "what else came")
+    eq(w.line2, "2 plants  \194\183  5 herbs", "the herbs only")
+    for i = 3, 10 do rec = MC.Record(db, { peace }, 5200 + i, "h" .. i, P, "herb") end
+    w = MC.Words(rec, db.kinds, "Elwynn", 5300)
+    eq(w.kicker, "TEN PLANTS", "ten plants: a mark")
+    MC.Rest(db)
+    rec = MC.Record(db, { peace }, 6000, "h11", P, "herb")
+    eq(db.trips[#db.trips].plants, 10, "the trip kept with its plants")
+    eq(db.trips[#db.trips].veins, 1, "and its vein")
+end
+eq(MC.Gathers(2366), "herb", "Herb Gathering's cast")
+eq(MC.Gathers(2575), "mine", "Mining's")
+eq(MC.Gathers(133), nil, "a Fireball's: nothing")
+-- the game: a Herb Gathering cast, then its loot
+char = {}
+loot = { { 2447, "Peacebloom", 1, 3 } }
+source = "GameObject-0-1-2-3-1617-900"
+Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 2366)
+clock = clock + 1
+Fire("LOOT_READY")
+eq(char.gatherJournal and char.gatherJournal.trip.plants, 1, "after Herb Gathering: a plant")
+check(MC.shown and MC.shown.herb == true and MC.shown.title == "3 Peacebloom", "the herb card")
 
 io.write(("MiningCard: %d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

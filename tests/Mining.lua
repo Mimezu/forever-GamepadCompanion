@@ -218,5 +218,36 @@ Driver("off")
 events.handler(events, "PLAYER_REGEN_ENABLED")
 eq(R2(), "INTERACTTARGET", "after the fight: the vein")
 
+-- Herbs: an herb in front, Herbalism known, R2 picks it (no Pickaxe) --------------------------
+eq(M.Herb("Peacebloom") and M.Herb("Peacebloom").kind, 14, "Peacebloom is an herb, its own kind")
+eq(M.Herb("Copper Vein"), nil, "a vein isn't an herb")
+local hfit = { herbalism = true }
+eq(M.WantHerb(true, M.Herb("Peacebloom"), false, hfit), "herb", "an herb in front: R2 picks")
+eq(M.WantHerb(false, M.Herb("Peacebloom"), false, hfit), nil, "Herbs off: yours")
+eq(M.WantHerb(true, M.Herb("Peacebloom"), true, hfit), nil, "a pole in hand: fishing wins")
+eq(M.WantHerb(true, M.Herb("Peacebloom"), false, { herbalism = false }), nil, "Herbalism not known: yours")
+eq(M.WantHerb(true, M.Herb("Peacebloom"), false, { herbalism = true, combat = true }), nil, "in combat: yours")
+local herbSkill = nil
+S.HerbSkill = function() return herbSkill end
+check(M.Settings().herbs == true, "Herbs on by default")
+soft = { name = "Silverleaf", object = true }
+events.handler(events, "PLAYER_SOFT_INTERACT_CHANGED")
+eq(R2(), nil, "an herb, Herbalism not known: R2 is yours")
+herbSkill = 40
+events.handler(events, "SKILL_LINES_CHANGED")
+eq(R2(), "INTERACTTARGET", "Herbalism known: R2 picks the herb")
+eq(M.Bound(), false, "picking is not mining (no Pickaxe on R2)")
+eq(M.Gathering(), true, "but R2 gathers (the herb's prompt shows R2)")
+check(M.IsNode("softinteract") and not M.IsVein("softinteract"), "the soft target is a node, not a vein")
+M.Settings().herbs = false
+tickers[1].fn()
+eq(R2(), nil, "Herbs switched off: yours")
+M.Settings().herbs = true
+tickers[1].fn()
+eq(R2(), "INTERACTTARGET", "on again: picks")
+soft = { name = "Gold Vein", object = true }
+tickers[1].fn()
+eq(M.Bound(), true, "a vein again: mining, the Pickaxe")
+
 io.write(string.format("%s: mining: %d checks, %d failed\n", failures == 0 and "PASS" or "FAIL", checks, failures))
 os.exit(failures == 0 and 0 or 1)
