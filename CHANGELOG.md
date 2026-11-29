@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.86.0 (2026-11-29)
+
+- Auctionator's Selling tab on the pad (the ring of Mimezu's windows, MimezuPad): the d-pad walks your bag items, the sale panel and the price list; A on an item selects it and the ring waits on Post once the price is in; A on a price row takes that price; left / right step Price (a tenth of its first figure) and Quantity; L2 / R2 the three price lists; B closes the auction house. Out of combat only
+
 ## 0.85.0 (2026-11-29)
 
 - Ore card: after each vein, a slip above the float with what came out of the rock, this trip's haul (veins, ore, stone, gems) and its worth, and the gold per hour once the trip is 10 minutes old. A trip ends when you rest in a town or an inn, or after 30 minutes without a vein. Prices come from Ten Minute Goblin (Auctionator, TSM), else the vendor. Setup > Fishing > Ore card

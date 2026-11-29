@@ -2,7 +2,7 @@
 ## Title: Gamepad Companion
 ## Notes: Bind every pad button, touchpad zones and controller bar layout for Forever's gamepad UI.
 ## Author: Mimezu
-## Version: 0.85.0
+## Version: 0.86.0
 ## X-GamepadCompanion-Client: Forever
 ## SavedVariables: GamepadCompanionDB, GamepadCompanionEditModeDB, GamepadCompanionFormNames, GamepadCompanionTouchDB, GamepadCompanionHapticsDB, GamepadCompanionTraceDB
 ## SavedVariablesPerCharacter: GamepadCompanionCharDB, GamepadCompanionRanksDB
@@ -12,6 +12,7 @@
 ## IconAtlas: gamepad-radial-icon-gamemenu
 # Settings load through native SavedVariables.
 
+MimezuPad.lua
 MimezuFishing.lua
 MimezuChat.lua
 MimezuAddons.lua
@@ -63,6 +64,7 @@ Passage.lua
 FishingJournal.lua
 FishingToast.lua
 MiningCard.lua
+AuctionatorPad.lua
 MealFoods.lua
 MealCard.lua
 SlotMacros.lua
