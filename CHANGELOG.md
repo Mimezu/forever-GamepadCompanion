@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.84.6 (2026-11-29)
+
+- No error flood while moving in combat: the cursor probe read the secret run speed
+- The bobber prompt skips secret object names instead of erroring
+
 ## 0.84.5 (2026-11-29)
 
 - WoW Helper's node hovers: the minimap is woken even while the background search is running. The two both ran each second and could stay in step, so a node got no tooltip for several tries in a row

@@ -28,7 +28,7 @@ end
 
 -- The entry of a GameObject GUID ("GameObject-0-server-instance-zone-ID-spawn"), else nil
 function P.EntryOf(guid)
-    if type(guid) ~= "string" then return nil end
+    if type(guid) ~= "string" or (issecretvalue and issecretvalue(guid)) then return nil end
     local kind, _, _, _, _, id = strsplit("-", guid)
     if kind ~= "GameObject" then return nil end
     return tonumber(id)

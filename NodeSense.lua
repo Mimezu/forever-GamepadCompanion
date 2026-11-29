@@ -791,7 +791,9 @@ do
         local now = Get(GetTime) or 0
         if now < checkAt then return end
         checkAt = now + 0.1
-        local moving = (Get(GetUnitSpeed, "player") or 0) > 0
+        -- (the speed is secret in combat and on some mounts: read as not moving then)
+        local speed = Get(GetUnitSpeed, "player")
+        local moving = type(speed) == "number" and not Secret(speed) and speed > 0
         local state = ("move %s mounted %s mlook %s padcursor %s freelook %s sticks %s centering %s autoenable %s"):format(
             B(moving), B(Get(IsMounted)), B(Get(IsMouselooking)), B(Get(IsGamePadCursorControlEnabled)),
             B(Get(IsGamePadFreelookEnabled)), CVar("GamePadCursorAutoDisableSticks"),
