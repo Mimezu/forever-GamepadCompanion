@@ -82,6 +82,16 @@ local function BuildTriggers(frame)
         Shell.Open("moments")
         if ns.RumblePage and ns.RumblePage.SetKind then ns.RumblePage.SetKind("trigger") end
     end, nil, 12, 26)
+    -- (the pad with gamepad mode off: the Controller's bars, Jump and Interact; PadBars.lua)
+    local PB = ns.PadBars
+    if PB then
+        local check = S.NewCheck(card, "Without gamepad mode", 112, -70, function(self)
+            PB.SetEnabled(self:GetChecked() == true)
+        end, COL - 150)
+        S.Tooltip(check, "Without gamepad mode", "Same bars as Controller")
+        pg.padBars = check
+        pg.refresh[#pg.refresh + 1] = function() check:SetChecked(PB.Enabled()) end
+    end
 end
 
 ---------------------------------------------------------------------------

@@ -248,3 +248,4 @@ Menu
 GetCurrentKeyBoardFocus
 MimezuPad
 C_AuctionHouse
+GetBonusBarOffset

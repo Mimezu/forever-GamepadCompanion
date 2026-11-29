@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.88.0 (2026-11-29)
+
+- The pad without Blizzard's gamepad mode: the d-pad and face buttons play the same gamepad bars as in it, as the Controller window shows them (Base, L2, R2, L2 + R2, on gamepad mode's page; a stance or form bar where gamepad mode puts it, learned the first time you're in it). Cross jumps and Square interacts, as Base's own. Anything that wouldn't match does nothing: Triangle and Circle on Base, L1 / R1 held, possess and vehicle bars, a stance not seen yet, and Cross / Square plain when L2 / R2 send no modifier. Gamepad mode itself is untouched. Setup > Triggers > Without gamepad mode (on)
+
 ## 0.87.0 (2026-11-29)
 
 - Herbalism, as mining: an herb in front and R2 picks it (Setup > Fishing > Herbs; no Pickaxe feel, that stays mining's). Each classic herb is its own kind on the node row, so WoW Helper colours its arrow with the plant's own hue (all herbs still share one Track / Mute choice). The herb card: after each herb, what you picked, this trip's plants and herbs, and the trip's worth and gold per hour (one trip for mining and herbs together). Setup's Ore card is now Cards (ore and herb)
