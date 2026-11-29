@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.83.2 (2026-11-28)
+## 0.84.1 (2026-11-28)
 
 - WoW Helper names nodes while you ride: with the pad's free look on, the cursor the helper puts on the minimap stops mouse look for that moment, so the game shows the node's tooltip (the next stick move turns free look on again). Never in combat
 
