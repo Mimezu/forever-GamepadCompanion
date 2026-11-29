@@ -232,6 +232,26 @@ do
     S.WatchMinimapCursor()
     local lines = table.concat(GamepadCompanionTraceDB.cursor or {}, "\n")
     check(lines:find("on minimap %(woken%)") ~= nil and lines:find("left minimap %(no tooltip%)") ~= nil, "traced: woken, no tooltip")
+    -- arriving in the middle of a sweep (a frame-later one, a point waiting): woken all the same,
+    -- and the sweep still ends with the dots
+    refused, lag = false, true
+    S.Forget()
+    GamepadCompanionHapticsDB.nodeSense.deferred = true
+    GamepadCompanionHapticsDB.nodeSense.soft = true
+    GamepadCompanionHapticsDB.nodeSense.reading = 1
+    dots = { { e = 60, n = 40, name = "Mithril Deposit" }, { e = -90, n = -30, name = "Iron Deposit" } }
+    Run(3)
+    soft = {}
+    cx, cy = 1250, 120
+    S.WatchMinimapCursor()
+    local on = false
+    for _, v in ipairs(soft) do if v then on = true end end
+    check(on and soft[#soft] == false, "arriving mid-sweep: woken too (on, then off)")
+    cx, cy = 682, 461
+    S.WatchMinimapCursor()
+    Run(900)
+    eq(#S.dots, 2, "the sweep still finds both dots")
+    lag, nextPoint = false, nil
     Minimap.SetUsingSoftCursor = was
 end
 

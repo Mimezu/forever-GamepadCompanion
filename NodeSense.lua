@@ -705,9 +705,14 @@ S.Step = Step
 -- The minimap woken for a hover (2026-11-28): WoW Helper puts the cursor on a dot, but in pad
 -- free look the minimap doesn't take the cursor and shows no tooltip. Every tooltip the helper
 -- got that night came right after a soft cursor search (the soft cursor on, a point read, off
--- again); the same, done the moment the cursor arrives. Not in the middle of a sweep.
+-- again); the same, done the moment the cursor arrives. Also in the middle of a sweep (sweeps
+-- and the helper's tries both come each second and fell in step: 25 of 26 unwoken arrivals on
+-- 2026-11-29 showed no tooltip, 21 of 21 woken ones did); a point waiting for its read a frame
+-- later is read again, the kick having moved the mouseover.
 function S.Kick()
-    if sweep or not (Minimap and Minimap.SetUsingSoftCursor and Minimap.UpdateMouseoverAtPoint) then return false end
+    if not (Minimap and Minimap.SetUsingSoftCursor and Minimap.UpdateMouseoverAtPoint) then return false end
+    if sweep and sweep.pending then sweep.at, sweep.pending = sweep.at - 1, nil end
+    SetSoft(false)   -- (a sweep may have left it on: the kick is the whole off, on, point, off)
     local m = Measure()
     SetSoft(true)
     if m then

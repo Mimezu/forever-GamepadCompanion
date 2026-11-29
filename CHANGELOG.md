@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.5 (2026-11-29)
+
+- WoW Helper's node hovers: the minimap is woken even while the background search is running. The two both ran each second and could stay in step, so a node got no tooltip for several tries in a row
+
 ## 0.84.4 (2026-11-28)
 
 - WoW Helper's node hovers: the minimap is woken the moment the helper's cursor arrives (the soft cursor on and off, as the background search does): that night every tooltip the helper got came right after such a search, none without. The background search always runs that way now. The trace notes whether each hover showed a tooltip
