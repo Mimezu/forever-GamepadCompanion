@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.89.0 (2026-11-29)
+
+- Without gamepad mode: L1 targets the next friendly and R1 the next hostile, on a tap (at its release). L1 + R1 held: the right stick sets the camera's distance (up closer, down farther), the stick's turn and pitch stilled while both are held
+
 ## 0.88.2 (2026-11-29)
 
 - Without gamepad mode: R2's bar ran nothing when gamepad mode puts the stance bar on R2 and no stance was up (the game's "no stance" read as a stance)

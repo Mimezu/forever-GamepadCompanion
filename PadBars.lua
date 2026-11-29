@@ -6,7 +6,9 @@
 -- used as gamepad mode uses it. Base's fixed face buttons: Cross jumps, Square interacts (the
 -- game's own JUMP and INTERACTTARGET); Triangle (Target menu) and Circle (Back) stay unbound.
 -- A stance, form or stealth bar takes the bar gamepad mode gives it (GamepadStanceBarOverride),
--- on its page. Nothing else: no shoulders, no sticks, no menus.
+-- on its page. L1 / R1 (asked, as in your gamepad mode): a tap targets the next friendly /
+-- hostile at its release; both held, the right stick sets the camera's distance (up closer),
+-- the camera's turn and pitch stilled meanwhile. Nothing else: no sticks, no menus.
 --
 -- Anything that wouldn't match runs nothing, never something else:
 --   a possess, override or vehicle bar, the special page; L1 / R1 held (Blizzard's target bars);
@@ -101,6 +103,10 @@ function PB.Plan(o)
             end
         end
     end
+    -- (L1 / R1: friendly and hostile targets, a tap; held together, the zoom)
+    for _, prefix in ipairs(PB.Combos()) do
+        keys[prefix .. "PADLSHOULDER"], keys[prefix .. "PADRSHOULDER"] = "l1", "r1"
+    end
     if not any and not stanceLayer then return nil end
     return { keys = keys, attrs = attrs }
 end
@@ -114,6 +120,24 @@ of combat:
   gpc-slot-s<n>       n (no string methods in the snippet)
   state-bars          the state driver: "x" (possess, override, vehicle), "0", or the bonus bar ]]
 PB.SNIPPET = [[
+    self:SetAttribute("useOnKeyDown", nil)
+    if button == "l1" or button == "r1" then
+        -- (a tap targets at its release; both held, for the zoom, target nothing)
+        local st = GetGamePadState()
+        local p = st and st.buttons
+        local oi = self:GetAttribute(button == "l1" and "gpc-r1" or "gpc-l1")
+        local other = p and oi and p[oi] and true or false
+        if down then
+            if other then self:SetAttribute("gpc-both", true) end
+            return false
+        end
+        if self:GetAttribute("gpc-both") then
+            if not other then self:SetAttribute("gpc-both", nil) end
+            return false
+        end
+        self:SetAttribute("useOnKeyDown", false)
+        return button == "l1" and "f" or "e"
+    end
     local memo = "gpc-pick-" .. button
     if not down then
         local id = self:GetAttribute(memo)
@@ -179,6 +203,10 @@ button:SetSize(1, 1)
 button:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 20)
 button:RegisterForClicks("AnyDown", "AnyUp")
 button:SetAttribute("*type-a", "action")
+button:SetAttribute("*type-f", "macro")
+button:SetAttribute("*macrotext-f", "/targetfriend")
+button:SetAttribute("*type-e", "macro")
+button:SetAttribute("*macrotext-e", "/targetenemy")
 SecureHandlerWrapScript(button, "OnClick", button, PB.SNIPPET)
 if RegisterStateDriver then RegisterStateDriver(button, "bars", PB.STATES) end
 -- (each press, after the click: what the snippet picked and what the slot holds)
@@ -305,7 +333,7 @@ function PB.Apply()
     button:SetAttribute("gpc-r1", PadIndex("PADRSHOULDER"))
     ClearOverrideBindings(owner)
     for key, what in pairs(plan.keys) do
-        if what:match("^s%d$") then SetOverrideBindingClick(owner, false, key, PB.BUTTON, what)
+        if what:match("^s%d$") or what == "l1" or what == "r1" then SetOverrideBindingClick(owner, false, key, PB.BUTTON, what)
         else SetOverrideBinding(owner, false, key, what) end
     end
     applied, last = true, sig
@@ -335,6 +363,60 @@ local function Soon()
     if C_Timer and C_Timer.After then C_Timer.After(0, PB.Apply) else PB.Apply() end
 end
 
+-- The zoom: L1 + R1 held, the right stick's y. The stick's turn and pitch are stilled while
+-- both are held (the CVars kept in GamepadCompanionDB.padZoom, put back at the release or the
+-- next login)
+PB.ZOOM_RATE = 18        -- yards a second at full tilt
+PB.ZOOM_DEAD = 0.2
+PB.STILL = { "GamePadCameraYawSpeed", "GamePadCameraPitchSpeed" }
+function PB.ZoomStep(y, dt)
+    if type(y) ~= "number" or type(dt) ~= "number" or math.abs(y) < PB.ZOOM_DEAD then return 0 end
+    local tilt = (math.abs(y) - PB.ZOOM_DEAD) / (1 - PB.ZOOM_DEAD)
+    return (y > 0 and -1 or 1) * tilt * PB.ZOOM_RATE * dt   -- (< 0 closer)
+end
+local function SetCV(name, value)
+    local set = C_CVar and C_CVar.SetCVar or SetCVar
+    pcall(set, name, value)
+end
+local function Still(on)
+    if type(GamepadCompanionDB) ~= "table" then return end
+    local kept = GamepadCompanionDB.padZoom
+    if on and not kept then
+        kept = {}
+        for _, name in ipairs(PB.STILL) do kept[name] = CVar(name) end
+        GamepadCompanionDB.padZoom = kept
+        for _, name in ipairs(PB.STILL) do SetCV(name, "0") end
+    elseif not on and kept then
+        for name, value in pairs(kept) do if value ~= nil then SetCV(name, value) end end
+        GamepadCompanionDB.padZoom = nil
+    end
+end
+PB.Still = Still
+local zoomer = CreateFrame("Frame")
+local checkIn, zooming = 0, false
+zoomer:SetScript("OnUpdate", function(_, dt)
+    if not applied then
+        if zooming then zooming = false; Still(false) end
+        return
+    end
+    -- (both shoulders looked at 20 times a second; the stick each frame while they're held)
+    if not zooming then
+        checkIn = checkIn - dt
+        if checkIn > 0 then return end
+        checkIn = 0.05
+    end
+    local buttons = Sh.PadButtons()
+    local both = Sh.PadDown(buttons, "PADLSHOULDER") and Sh.PadDown(buttons, "PADRSHOULDER")
+    if both ~= zooming then zooming = both and true or false; Still(zooming) end
+    if not zooming then return end
+    local P = C_GamePad
+    local st = P and P.GetDeviceMappedState and Call(P.GetDeviceMappedState, Call(P.GetActiveDeviceID))
+    local right = type(st) == "table" and type(st.sticks) == "table" and st.sticks[2]
+    local step = PB.ZoomStep(type(right) == "table" and right.y, dt)
+    if step < 0 and CameraZoomIn then CameraZoomIn(-step)
+    elseif step > 0 and CameraZoomOut then CameraZoomOut(step) end
+end)
+
 owner:SetScript("OnEvent", function(_, event)
     if event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_ENTERING_WORLD" then
         if Learn() then
@@ -342,6 +424,7 @@ owner:SetScript("OnEvent", function(_, event)
         end
         if event ~= "PLAYER_ENTERING_WORLD" then return end
     end
+    if event == "PLAYER_ENTERING_WORLD" then Still(false) end
     if event == "PLAYER_REGEN_ENABLED" and not pending then return end
     if Combat() then pending = true; return end
     Soon()

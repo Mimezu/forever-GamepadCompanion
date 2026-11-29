@@ -60,7 +60,9 @@ eq(plan.attrs["gpc-slot-s7"], 7, "the click's slot")
 eq(plan.attrs["gpc-stance-layer"], "none", "no stance bar")
 local n = 0
 for _ in pairs(plan.keys) do n = n + 1 end
-eq(n, 8 * 8 - 4 + 2, "every key and form, Base's four plain face keys theirs (two bound)")
+eq(n, 8 * 8 - 4 + 2 + 16, "every key and form, Base's four plain face keys theirs (two bound), the shoulders")
+eq(plan.keys["PADLSHOULDER"], "l1", "L1: its tap")
+eq(plan.keys["SHIFT-PADRSHOULDER"], "r1", "R1 with L2 held too")
 
 plan = PB.Plan({ storage = Storage, page = 1, modifiers = false })
 eq(plan.keys["PAD1"], nil, "no trigger modifier: Cross not bound plain (L2 + Cross would jump)")
@@ -149,6 +151,33 @@ eq(btn.a["*action-a"], 300, "stance on Base: Left is its first")
 snippet(btn, "s1", false)
 eq(snippet(btn, "s6", true), false, "its face buttons stay Blizzard's")
 
+-- the shoulders: a tap targets at its release, both held target nothing
+btn.a["state-bars"] = "0"
+padState = {}
+eq(snippet(btn, "l1", true), false, "L1 down: nothing yet")
+padState[5] = true
+eq(snippet(btn, "l1", false), "f", "L1 up: the next friendly")
+eq(btn.a["useOnKeyDown"], false, "acting on the release")
+padState[5] = nil
+eq(snippet(btn, "r1", true), false, "R1 down")
+eq(btn.a["useOnKeyDown"], nil, "a press puts key-down back")
+eq(snippet(btn, "r1", false), "e", "R1 up: the next hostile")
+-- both: L1 down, R1 down, released either way
+padState[5] = true
+snippet(btn, "l1", true)
+padState[6] = true
+snippet(btn, "r1", true)
+padState[5] = nil
+eq(snippet(btn, "l1", false), false, "L1 up with R1 still held: no target")
+padState[6] = nil
+eq(snippet(btn, "r1", false), false, "R1 up after: no target")
+eq(btn.a["gpc-both"], nil, "the pair forgotten")
+eq(snippet(btn, "l1", true), false, "L1 again")
+eq(snippet(btn, "l1", false), "f", "a tap targets again")
+eq(snippet(btn, "s2", true), "a", "a bar press")
+eq(btn.a["useOnKeyDown"], nil, "acts on key-down again")
+snippet(btn, "s2", false)
+
 -- Runtime --------------------------------------------------------------------------------------
 local combat, gamepadUI = false, false
 InCombatLockdown = function() return combat end
@@ -202,7 +231,7 @@ eq(bindings["SHIFT-PAD1"].cmd, "CLICK GamepadCompanionPadBars:s8", "L2 + Cross: 
 eq(bindings["PADDUP"].cmd, "CLICK GamepadCompanionPadBars:s2", "Up: the click")
 eq(button.attributes["gpc-base-2"], 202, "Base Up's storage slot")
 eq(button.attributes["gpc-lt"], 7, "L2's index in GetGamePadState")
-eq(bindings["PADLSHOULDER"], nil, "L1 not ours")
+eq(bindings["PADLSHOULDER"].cmd, "CLICK GamepadCompanionPadBars:l1", "L1: its tap")
 eq(bindings["PADRTRIGGER"], nil, "R2 not ours")
 
 -- gamepad mode on: nothing of ours
@@ -240,6 +269,31 @@ PB.Apply()
 eq(PB.Settings().stance[1], 400, "stance 1 learned")
 eq(button.attributes["gpc-stance-1"], 400, "and set")
 eq(button.attributes["gpc-stance-layer"], "lt", "on L2")
+
+-- the zoom
+eq(PB.ZoomStep(0.1, 1), 0, "the dead zone")
+check(PB.ZoomStep(1, 1) < 0, "stick up: closer")
+check(PB.ZoomStep(-1, 1) > 0, "stick down: farther")
+eq(PB.ZoomStep(1, 0.5), -PB.ZOOM_RATE * 0.5, "full tilt: the rate")
+GamepadCompanionDB = {}
+local sets = {}
+C_CVar.SetCVar = function(k, v) cvars[k] = v; sets[#sets + 1] = k end
+cvars.GamePadCameraYawSpeed, cvars.GamePadCameraPitchSpeed = "1.5", "0.9"
+PB.Still(true)
+eq(cvars.GamePadCameraYawSpeed, "0", "held: turn stilled")
+eq(cvars.GamePadCameraPitchSpeed, "0", "and pitch")
+eq(GamepadCompanionDB.padZoom.GamePadCameraYawSpeed, "1.5", "kept")
+PB.Still(true)
+eq(GamepadCompanionDB.padZoom.GamePadCameraYawSpeed, "1.5", "kept once (not the 0)")
+PB.Still(false)
+eq(cvars.GamePadCameraYawSpeed, "1.5", "released: back")
+eq(cvars.GamePadCameraPitchSpeed, "0.9", "both")
+eq(GamepadCompanionDB.padZoom, nil, "nothing kept")
+-- a login after a crash mid-zoom
+GamepadCompanionDB.padZoom = { GamePadCameraPitchSpeed = "0.9" }
+cvars.GamePadCameraPitchSpeed = "0"
+owner.OnEvent(owner, "PLAYER_ENTERING_WORLD")
+eq(cvars.GamePadCameraPitchSpeed, "0.9", "a login puts it back")
 
 print(("PadBars: %d checks, %d failures"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)
