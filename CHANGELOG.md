@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.89.1 (2026-11-29)
+
+- Node hovers kept in their own trace (GamepadCompanionTraceDB.hovers, the last 200): riding, the cursor probe's line each second had pushed every hover out within minutes. Each arrival says your speed, mounted, the minimap's own mouse-over, the reading, the sweep under way and the soft cursor; each leaving, how long the cursor stayed and when the tooltip came
+
 ## 0.89.0 (2026-11-29)
 
 - Without gamepad mode: L1 targets the next friendly and R1 the next hostile, on a tap (at its release). L1 + R1 held: the right stick sets the camera's distance (up closer, down farther), the stick's turn and pitch stilled while both are held

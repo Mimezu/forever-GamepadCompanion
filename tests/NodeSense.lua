@@ -267,5 +267,53 @@ do
     Minimap.SetUsingSoftCursor = was
 end
 
+-- The hover trace (2026-11-29): a ride's 1/s cursor lines pushed every hover out of .cursor's
+-- 400 within minutes; hovers are kept in .hovers, with the hover's circumstances
+do
+    GamepadCompanionTraceDB = {}
+    Minimap.GetLeft = function() return 1150 / MM.es end
+    Minimap.GetBottom = function() return 20 / MM.es end
+    local speed, mounted = 14, true
+    GetUnitSpeed = function() return speed end
+    IsMounted = function() return mounted end
+    GameTooltip = { IsShown = function() return false end, GetOwner = function() return UIParent end }
+    local cx, cy = 682, 461
+    GetCursorPosition = function() return cx, cy end
+    S.WatchMinimapCursor()
+    cx, cy = 1250, 120
+    S.WatchMinimapCursor()
+    clock = clock + 0.032
+    GameTooltip.IsShown = function() return true end
+    S.WatchMinimapCursor()
+    clock = clock + 0.080
+    cx, cy = 682, 461
+    S.WatchMinimapCursor()
+    -- a ride afterwards: the probe's line each second
+    IsMouselooking = function() return true end
+    for _ = 1, 500 do clock = clock + 1; S.CursorProbe() end
+    local cursor = table.concat(GamepadCompanionTraceDB.cursor, "\n")
+    check(cursor:find("on minimap", 1, true) == nil, "the ride pushed the hover out of .cursor (why .hovers)")
+    local h = GamepadCompanionTraceDB.hovers or {}
+    eq(#h, 3, "the hover kept: arrival, tooltip, leaving")
+    local arrive, leave = h[1] or "", h[3] or ""
+    check(arrive:find("on minimap (woken)", 1, true) ~= nil, "arrival: woken")
+    check(arrive:find("speed 14.0 mounted 1 over 0", 1, true) ~= nil, "arrival: speed, mounted, the minimap's own mouse-over: " .. arrive)
+    check(arrive:find("reading ", 1, true) ~= nil and arrive:find("sweep ", 1, true) ~= nil and arrive:find("soft ", 1, true) ~= nil, "arrival: the reading, the sweep, the soft cursor: " .. arrive)
+    check((h[2] or ""):find("tooltip shown", 1, true) ~= nil, "the tooltip traced")
+    check(leave:find("left minimap (tooltip)", 1, true) ~= nil and leave:find("stayed 112 ms, tooltip at 32 ms", 1, true) ~= nil, "leaving: how long, the tooltip when: " .. leave)
+    -- a sweep under way as the cursor comes: its progress written
+    GamepadCompanionHapticsDB.nodeSense.reading = 1
+    GamepadCompanionHapticsDB.nodeSense.deferred = false
+    Run(1)
+    cx, cy = 1250, 120
+    S.WatchMinimapCursor()
+    h = GamepadCompanionTraceDB.hovers
+    check((h[#h] or ""):find("reading screen, sweep %d+/%d+, soft off") ~= nil, "arrival mid-sweep: the sweep's progress: " .. tostring(h[#h]))
+    cx, cy = 682, 461
+    S.WatchMinimapCursor()
+    for i = 1, 250 do cx, cy = (i % 2 == 0) and 1250 or 682, (i % 2 == 0) and 120 or 461; S.WatchMinimapCursor() end
+    eq(#GamepadCompanionTraceDB.hovers, 200, ".hovers keeps the last 200")
+end
+
 io.write(("NodeSense: %d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

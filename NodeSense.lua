@@ -731,6 +731,16 @@ function S.Kick()
     return true
 end
 
+-- What NodeSense is doing, for the hover trace: the reading (or none: searching), the sweep under
+-- way (points done of all, a frame-later one) and the soft cursor
+function S.State()
+    local s = sweep
+    local r = Store().reading
+    return ("reading %s, sweep %s, soft %s"):format(r and S.READINGS[r] and S.READINGS[r][1] or "none",
+        s and ("%d/%d%s"):format(s.at - 1, #s.grid * #s.readings, s.deferred and " frame-later" or "") or "none",
+        soft and "on" or "off")
+end
+
 -- The reading forgotten (a client update, a wrong guess): searched again
 function S.Forget()
     Store().reading = nil
@@ -787,12 +797,20 @@ do
         if v == nil then v = Get(GetCVar, name) end
         return v ~= nil and tostring(v) or "-"
     end
-    local function Line(text)
-        if type(GamepadCompanionTraceDB) ~= "table" then GamepadCompanionTraceDB = {} end
+    -- (hover lines also go to .hovers, the last 200: riding, the 1/s lines pushed every hover
+    -- of a ride out of .cursor's 400 within minutes, 2026-11-29)
+    local function Add(list, line, cap)
         local t = GamepadCompanionTraceDB
-        t.cursor = type(t.cursor) == "table" and t.cursor or {}
-        t.cursor[#t.cursor + 1] = ("%s %s"):format(Get(date, "!%H:%M:%S") or "-", text)
-        while #t.cursor > 400 do table.remove(t.cursor, 1) end
+        t[list] = type(t[list]) == "table" and t[list] or {}
+        local l = t[list]
+        l[#l + 1] = line
+        while #l > cap do table.remove(l, 1) end
+    end
+    local function Line(text, hover)
+        if type(GamepadCompanionTraceDB) ~= "table" then GamepadCompanionTraceDB = {} end
+        local line = ("%s %s"):format(Get(date, "!%H:%M:%S") or "-", text)
+        Add("cursor", line, 400)
+        if hover then Add("hovers", line, 200) end
     end
     local lastState, nextAt, checkAt = nil, 0, 0
     function S.CursorProbe()
@@ -835,22 +853,38 @@ do
         return type(t) == "table" and Get(t.IsShown, t) and Get(t.GetOwner, t) == UIParent and true or false
     end
     local wasOn, wasModes, tipSeen = false, nil, false
+    local arrivedAt, tipAt
     function S.WatchMinimapCursor()
         local on, x, y = OnMinimap()
+        local now = Get(GetTime) or 0
         if on and wasOn and not tipSeen and TipShown() then
-            tipSeen = true
-            Line(("%.3f tooltip shown"):format(Get(GetTime) or 0))
+            tipSeen, tipAt = true, now
+            Line(("%.3f tooltip shown"):format(now), true)
         end
         local modes = ("freelook %s mlook %s padcursor %s"):format(B(Get(IsGamePadFreelookEnabled)), B(Get(IsMouselooking)), B(Get(IsGamePadCursorControlEnabled)))
         if on == wasOn and (not on or modes == wasModes) then return end
         local what = on ~= wasOn and (on and "on minimap" or "left minimap") or "modes changed"
+        -- (the hover's circumstances: on arrival, your speed, mounted, the minimap's own mouse-over
+        -- and what NodeSense was doing before the kick; on leaving, how long the cursor stayed
+        -- and when the tooltip came)
+        local more = ""
         if on and not wasOn then
             tipSeen = TipShown()
+            arrivedAt, tipAt = now, tipSeen and now or nil
+            local speed = Get(GetUnitSpeed, "player")
+            local mm = Minimap
+            more = (" speed %s mounted %s over %s %s"):format(
+                type(speed) == "number" and not Secret(speed) and ("%.1f"):format(speed) or "-",
+                B(Get(IsMounted)), B(type(mm) == "table" and Get(mm.IsMouseOver, mm)), S.State and S.State() or "-")
             if S.Kick and S.Kick() then what = what .. " (woken)" end
         elseif wasOn and not on then
             what = what .. (tipSeen and " (tooltip)" or " (no tooltip)")
+            if arrivedAt then
+                local function Ms(t) return math.floor((t - arrivedAt) * 1000 + 0.5) end
+                more = (" stayed %d ms%s"):format(Ms(now), tipAt and (", tooltip at %d ms"):format(Ms(tipAt)) or "")
+            end
         end
         wasOn, wasModes = on, modes
-        Line(("%.3f %s: %s cursor %s"):format(Get(GetTime) or 0, what, modes, x and ("%d,%d"):format(x, y) or "-"))
+        Line(("%.3f %s: %s cursor %s%s"):format(now, what, modes, x and ("%d,%d"):format(x, y) or "-", more), true)
     end
 end
