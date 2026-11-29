@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.89.2 (2026-11-29)
+
+- Choose > Windows: Floating map (Floating Map's card: open / close)
+
 ## 0.89.1 (2026-11-29)
 
 - Without gamepad mode: after a loot (ore, herbs, fish, a mob) R2 mines, fishes and casts again at once. The game turned its pad cursor on with the loot and left it on till a stick moved, and with that cursor R2 is a mouse left click. It is turned off again when the loot closes, if it was off before

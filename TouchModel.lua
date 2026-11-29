@@ -625,6 +625,9 @@ T.WINDOWS = {
         buttons = { "LegacyMicroButton" }, run = "ToggleLegacySystemUI()" },
     { key = "questlog", label = "Quests & Map", atlas = R .. "quests", icon = I .. "INV_Misc_Book_08",
         buttons = { "QuestLogMicroButton" }, run = "ToggleQuestLog()" },
+    -- (Floating Map's own card: its own window, Blizzard's map untouched; nothing without the addon)
+    { key = "floatingmap", label = "Floating map", icon = I .. "INV_Misc_Map02",
+        run = "if FloatingMap_Toggle then FloatingMap_Toggle() end" },
     { key = "collections", label = "Collections", atlas = R .. "collections", icon = I .. "Ability_Mount_RidingHorse",
         buttons = { "CollectionsMicroButton" }, run = "ToggleCollectionsJournal()" },
     { key = "mounts", label = "Mounts", icon = I .. "Ability_Mount_RidingHorse",
