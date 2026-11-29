@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.90.0 (2026-11-29)
+
+- Bags: hold R3 while a bag window has the pad's focus to clean up the bags (Blizzard's sort). A tap still does what R3 does (your Halo ring). The bag bar shows R3 Sort (hold), counting down while held, as Blizzard's hold buttons do. Gamepad mode, out of combat
+
 ## 0.89.4 (2026-11-29)
 
 - Node names: NodeSense's minimap searches off (none has found anything since the minimap's names turned secret, and one under way cost WoW Helper's next hover its tooltip)
