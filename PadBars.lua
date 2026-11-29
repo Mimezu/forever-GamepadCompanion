@@ -138,7 +138,8 @@ PB.SNIPPET = [[
     if not slot then return false end
     local id
     -- (Base's face buttons are Blizzard's own, under a stance bar too)
-    if bars and bars ~= "0" and layer == self:GetAttribute("gpc-stance-layer") and not (layer == "base" and slot >= 5) then
+    -- (the state driver hands numbers back as numbers: 0, not "0")
+    if bars and bars ~= "0" and bars ~= 0 and layer == self:GetAttribute("gpc-stance-layer") and not (layer == "base" and slot >= 5) then
         local first = self:GetAttribute("gpc-stance-" .. bars)
         if not first then return false end
         id = first + slot - 1

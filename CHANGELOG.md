@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.88.2 (2026-11-29)
+
+- Without gamepad mode: R2's bar ran nothing when gamepad mode puts the stance bar on R2 and no stance was up (the game's "no stance" read as a stance)
+
 ## 0.88.0 (2026-11-29)
 
 - The pad without Blizzard's gamepad mode: the d-pad and face buttons play the same gamepad bars as in it, as the Controller window shows them (Base, L2, R2, L2 + R2, on gamepad mode's page; a stance or form bar where gamepad mode puts it, learned the first time you're in it). Cross jumps and Square interacts, as Base's own. Anything that wouldn't match does nothing: Triangle and Circle on Base, L1 / R1 held, possess and vehicle bars, a stance not seen yet, and Cross / Square plain when L2 / R2 send no modifier. Gamepad mode itself is untouched. Setup > Triggers > Without gamepad mode (on)

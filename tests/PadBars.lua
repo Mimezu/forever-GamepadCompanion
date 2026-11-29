@@ -117,6 +117,18 @@ padState[5] = nil
 btn.a["state-bars"] = "x"
 eq(snippet(btn, "s2", true), false, "possess / vehicle: nothing")
 snippet(btn, "s2", false)
+-- the state driver's 0 as a number (the game's, 2026-11-29: R2 ran nothing with the stance bar on R2)
+btn.a["state-bars"] = 0
+padState[7] = true
+eq(snippet(btn, "s3", true), "a", "no stance (0, a number): the stance layer's own bar")
+eq(btn.a["*action-a"], 113, "L2 Right")
+snippet(btn, "s3", false)
+padState[7] = nil
+btn.a["state-bars"] = 1
+padState[7] = true
+eq(snippet(btn, "s3", true), false, "a stance (1, a number), not learned: nothing")
+snippet(btn, "s3", false)
+padState[7] = nil
 -- a stance: on L2, learned or not
 btn.a["state-bars"] = "1"
 padState[7] = true
