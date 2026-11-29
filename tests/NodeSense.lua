@@ -315,5 +315,50 @@ do
     eq(#GamepadCompanionTraceDB.hovers, 200, ".hovers keeps the last 200")
 end
 
+-- No sweep while WoW Helper hovers (2026-11-29: a Mithril ridden around, 13 tries 1 s apart, all
+-- in the middle of a frame-later search, none showed a tooltip; the tooltips came with no sweep)
+do
+    GamepadCompanionTraceDB = {}
+    Minimap.GetLeft = function() return 1150 / MM.es end
+    Minimap.GetBottom = function() return 20 / MM.es end
+    GameTooltip = { IsShown = function() return false end, GetOwner = function() return UIParent end }
+    local cx, cy = 682, 461
+    GetCursorPosition = function() return cx, cy end
+    local wasOver = Minimap.IsMouseOver
+    Minimap.IsMouseOver = function() return cx == 1250 end   -- (the game: over 1 on arrival)
+    S.WatchMinimapCursor()
+    GamepadCompanionTraceDB = {}
+    S.Forget()                                    -- (no reading: searching, as in game)
+    GamepadCompanionHapticsDB.nodeSense.reading = nil
+    local was = Minimap.UpdateMouseoverAtPoint
+    local points = 0
+    Minimap.UpdateMouseoverAtPoint = function(...) points = points + 1; return was(...) end
+    local function Frames(s) for _ = 1, math.floor(s * 60 + 0.5) do clock = clock + 1 / 60; driver.onUpdate(driver, 1 / 60) end end
+    -- a search under way
+    local guard = 0
+    repeat Frames(1 / 60); guard = guard + 1 until S.State():find("sweep %d") or guard > 2000
+    check(S.State():find("sweep %d") ~= nil, "a search under way first")
+    -- the helper's tries, each second: arrive, held 0.24 s, back to the centre
+    points = 0
+    for i = 1, 13 do
+        cx, cy = 1250, 120
+        Frames(0.24)
+        cx, cy = 682, 461
+        Frames(0.76)
+    end
+    local h = GamepadCompanionTraceDB.hovers
+    check((h[1] or ""):find("sweep stopped", 1, true) ~= nil, "the first arrival stops the search: " .. tostring(h[1]))
+    eq(points, 13, "13 tries: only the kicks moved the minimap's point, no sweep")
+    eq(S.State():find("sweep none", 1, true) ~= nil, true, "no sweep right after the last try")
+    -- quiet: S.QUIET after the last try, then the searches come back
+    points = 0
+    Frames(S.QUIET - 0.76 - 0.1)
+    eq(points, 0, "no sweep within S.QUIET of the last try")
+    Frames(S.SEARCH_EVERY + 1)
+    check(points > 0, "the searches come back afterwards")
+    Minimap.UpdateMouseoverAtPoint = was
+    Minimap.IsMouseOver = wasOver
+end
+
 io.write(("NodeSense: %d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

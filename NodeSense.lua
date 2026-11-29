@@ -385,6 +385,7 @@ S.STEP = 0.07             -- grid step, radius units (about 450 points)
 S.STEP_DEFERRED = 0.12    -- read a frame later: one point a frame, a coarser grid (about 240)
 S.PER_FRAME = 25          -- probes a frame (each builds the minimap tooltip's data)
 S.EVERY = 1.0             -- s between sweeps
+S.QUIET = 3.0             -- s with no sweep after WoW Helper's cursor was last on the minimap
 S.SEARCH_EVERY = 12       -- s between searches for the reading while none is known
 local store
 local function Store()
@@ -399,6 +400,7 @@ end
 S.dots = {}
 local sweep          -- { readings = { i, ... }, pts, at (next point), hits = { [i] = {} }, t0 }
 local nextAt, searchAt = 0, 0
+local quietUntil = 0     -- no sweep starts before this (WoW Helper hovering)
 local grid, gridCoarse
 local soft = false
 local searches = 0
@@ -621,6 +623,7 @@ local function Step()
     if not m then return end
     local now = Now()
     if not sweep then
+        if now < quietUntil then return end
         local known = Store().reading
         if known and now < nextAt then return end
         if not known and now < searchAt then return end
@@ -717,6 +720,20 @@ S.Step = Step
 -- and the helper's tries both come each second and fell in step: 25 of 26 unwoken arrivals on
 -- 2026-11-29 showed no tooltip, 21 of 21 woken ones did); a point waiting for its read a frame
 -- later is read again, the kick having moved the mouseover.
+-- No sweep while WoW Helper hovers (2026-11-29): a Mithril ridden around in circles, 13 tries
+-- 1 s apart, each woken with the minimap under the cursor, none showed a tooltip; every one came
+-- in the middle of a search (a frame-later one, 964 points over 13 s), and a visit of your own
+-- mouse during a search got none either; the tooltips came with no sweep under way. The sweep
+-- stops when the cursor arrives, and none starts till S.QUIET after it was last there (the
+-- helper tries an unnamed node each second). Returns true when a sweep was stopped
+function S.Quiet()
+    quietUntil = Now() + S.QUIET
+    if not sweep then return false end
+    sweep = nil
+    SetSoft(false)
+    return true
+end
+
 function S.Kick()
     if not (Minimap and Minimap.SetUsingSoftCursor and Minimap.UpdateMouseoverAtPoint) then return false end
     if sweep and sweep.pending then sweep.at, sweep.pending = sweep.at - 1, nil end
@@ -876,9 +893,11 @@ do
             more = (" speed %s mounted %s over %s %s"):format(
                 type(speed) == "number" and not Secret(speed) and ("%.1f"):format(speed) or "-",
                 B(Get(IsMounted)), B(type(mm) == "table" and Get(mm.IsMouseOver, mm)), S.State and S.State() or "-")
+            if S.Quiet and S.Quiet() then more = more .. ", sweep stopped" end
             if S.Kick and S.Kick() then what = what .. " (woken)" end
         elseif wasOn and not on then
             what = what .. (tipSeen and " (tooltip)" or " (no tooltip)")
+            if S.Quiet then S.Quiet() end
             if arrivedAt then
                 local function Ms(t) return math.floor((t - arrivedAt) * 1000 + 0.5) end
                 more = (" stayed %d ms%s"):format(Ms(now), tipAt and (", tooltip at %d ms"):format(Ms(tipAt)) or "")

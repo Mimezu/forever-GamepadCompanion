@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.89.3 (2026-11-29)
+
+- Minimap node tooltips while riding: no search sweeps the minimap while WoW Helper's cursor hovers it, nor for 3 s after (a Mithril ridden around: 13 tries, all during a search, none showed a tooltip)
+
 ## 0.89.2 (2026-11-29)
 
 - Choose > Windows: Floating map (Floating Map's card: open / close)
