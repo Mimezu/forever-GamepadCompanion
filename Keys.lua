@@ -24,6 +24,11 @@
 -- never fired, WoW Helper taps Base's chord (a gamepad function, the key's own command, or our
 -- click y<n> running Base's macro). Not Alt-Ctrl-Shift: WoW Helper lets go of them 30 ms into
 -- a chord, only the digit stays down.
+-- A key with a gamepad function on L2 / R2 (with WoW Helper): L2 is a trigger, read held only
+-- part-way into its pull, so a chord's key can come first. A bare press waits LATE s for a
+-- trigger: one down in time runs that layer's chord pick, as if held at the press. Else Base,
+-- through WoW Helper's chord: held from LATE s, or tapped at an earlier release; with a Hold,
+-- as above.
 -- The helper reads the hold cells (HelperLink K.Hold) and holds the chord
 -- ALT-CTRL-SHIFT-<n>, bound here once: a gamepad function never goes on a pad
 -- key that shares it with other actions.
@@ -67,7 +72,10 @@ local claimed = {}        -- key -> what it runs, for keys of ours (Sh.Claim)
 local used = 0            -- macro attributes set last time
 local pending, loaded, helperBound = false, false, false
 local holding             -- the click name whose press holds a chord
-local holdChord = {}      -- click name -> its Hold's chord n
+local holdChord = {}      -- click name -> its Hold's chord n (a late key without a Hold: Base's)
+local holdDelay = {}      -- click name -> after how long holdChord is held (KEY_HOLD, or LATE)
+local lateKey = {}        -- click name -> true: a bare press waits LATE s for a trigger
+local lateAt              -- the waiting bare press's time, while a trigger may still come
 local tapChord = {}       -- click name -> Base's chord n, tapped at a tap's release (key with a Hold)
 local pingChord = {}      -- a ping's pick (k<n>) -> its w<n><layer> click's chord, tapped at a tap's release
 local tapKey, tapPick     -- a key with a Hold, down bare: its click name, Base's chord n
@@ -80,7 +88,8 @@ click name ("p6"); attributes, set out of combat:
 The pick is read at the press and kept for its release, so the action runs on
 the half the game's key-down setting says, with the layer of the press.
   gpc-wheel-<id>      true: a ping, run on the release unless the wheel is held
-  gpc-hold-<p>        true: the key has a Hold (with WoW Helper). Pressed bare (gpc-tap-<p>
+  gpc-hold-<p>        true: the key has a Hold, or waits for a late trigger (with WoW
+                      Helper). Pressed bare (gpc-tap-<p>
                       till the release), the snippet runs nothing: PostClick sends the
                       tap's or the Hold's chord
 gpc-down / gpc-up: the key of the last press / release, for PostClick. ]]
@@ -151,6 +160,9 @@ Keys.WHEEL_HOLD = 0.15
 Keys.WHEEL_CHORD = 3
 -- A key's Hold: held this long
 Keys.KEY_HOLD = 0.25
+-- A late trigger: L2 / R2 down this soon after a bare press of a key with a gamepad function on
+-- a trigger layer still counts as held at the press
+Keys.LATE = 0.1
 -- a ping key (or a key with a Hold) down, not yet held: its click name, when, the chord it
 -- holds then, after how long
 local wheelKey, wheelAt, wheelChord, wheelDelay
@@ -167,7 +179,7 @@ local function TalkOn()
 end
 local function Now() return GetTime and GetTime() or 0 end
 local function Release()
-    wheelKey, tapKey, tapPick = nil, nil, nil
+    wheelKey, tapKey, tapPick, lateAt = nil, nil, nil, nil
     if not holding then watch:SetScript("OnUpdate", nil); return end
     holding = nil
     watch:SetScript("OnUpdate", nil)
@@ -176,13 +188,33 @@ local function Release()
 end
 Keys.Release = Release
 local since = 0
+-- A bare press waiting for a late trigger, read each frame: L2 / R2 down in time, that layer's
+-- chord pick held as long as the key is (a macro pick can't run from here: Base stays)
+local function Late()
+    if Now() - lateAt > Keys.LATE then lateAt = nil; return false end
+    local pad = Sh.PadButtons()
+    local lt, rt = Sh.PadDown(pad, "PADLTRIGGER"), Sh.PadDown(pad, "PADRTRIGGER")
+    local layer = (lt and rt and "both") or (lt and "lt") or (rt and "rt")
+    local pick = layer and button:GetAttribute("gpc-" .. wheelKey .. "-" .. layer)
+    local n = type(pick) == "string" and tonumber(pick:match("^h(%d+)$"))
+    if not n then return false end
+    holding, heldAt, since = wheelKey, 0, 0
+    wheelKey, tapKey, tapPick, lateAt = nil, nil, nil, nil
+    local K = ns.HelperLink
+    if K and K.Hold then K.Hold(n) end
+    return true
+end
 local function Watch(_, elapsed)
+    if wheelKey and lateAt and wheelKey == tapKey and Late() then return end
     since = since + (elapsed or 0)
     if since < Keys.HOLD_POLL then return end
     since = 0
     if wheelKey then
         local key = KEY_OF[wheelKey]
         if Sh.PadDown(Sh.PadButtons(), key) == false then wheelKey = nil
+        elseif not wheelChord then
+            -- (a late key, Base nothing: the wait over, the release runs nothing)
+            if Now() - wheelAt >= wheelDelay then wheelKey = nil end
         elseif Now() - wheelAt >= wheelDelay then
             -- (held: the wheel or the Hold, as long as the key is)
             holding, wheelKey, heldAt = wheelKey, nil, Now()
@@ -205,9 +237,12 @@ button:HookScript("PostClick", function(self, _, down)
         local n = type(pick) == "string" and tonumber(pick:match("^h(%d+)$"))
         if name and self:GetAttribute("gpc-tap-" .. name) then
             -- (a Hold: its chord once held KEY_HOLD s; else Base's chord tapped at the release)
+            -- (a late key: a trigger awaited LATE s first; without a Hold, Base held from then)
             if holding or wheelKey then Release() end
             tapKey, tapPick = name, tapChord[name]
-            if holdChord[name] then Wait(name, holdChord[name], Keys.KEY_HOLD) end
+            if holdChord[name] then Wait(name, holdChord[name], holdDelay[name] or Keys.KEY_HOLD)
+            elseif lateKey[name] then Wait(name, nil, Keys.LATE) end
+            lateAt = lateKey[name] and Now() or nil
         elseif pick and self:GetAttribute("gpc-wheel-" .. pick) and pingChord[pick] then
             -- (a ping: the wheel once held WHEEL_HOLD s, else its own chord tapped at the
             -- release; a chord another key holds let go)
@@ -315,7 +350,8 @@ function Keys.Runs(key, layer)
     end
     if layer == "hold" then
         if not HelperOn() then return false, "needs WoW Helper" end
-        if not holdChord[CLICK_NAME[key]] then return false, "not available" end
+        local name = CLICK_NAME[key]
+        if not holdChord[name] or holdDelay[name] ~= Keys.KEY_HOLD then return false, "not available" end
         return true
     end
     if T.BindingOf(action) and bound[key] == "click" and not HelperOn() then return false, "needs WoW Helper" end
@@ -398,6 +434,16 @@ local function Put(key, want)
     bound[key] = want
 end
 
+-- Does a bare press of key wait for a late trigger: a gamepad function on L2 / R2 / both
+-- (never with a ping on Base: its own tap / hold split)
+local function LateKey(key)
+    if T.HoldsWheel(Keys.Get(key, "base")) then return nil end
+    for _, layer in ipairs(Sh.LAYERS) do
+        if layer ~= "base" and T.BindingOf(Keys.Get(key, layer)) then return true end
+    end
+    return nil
+end
+
 -- Every key's attributes and binding, from the settings (out of combat)
 function Keys.Apply()
     if InCombatLockdown and InCombatLockdown() then pending = true; return false end
@@ -436,9 +482,11 @@ function Keys.Apply()
             end
         end
     end
+    local late = {}
     for _, key in ipairs(Keys.KEYS) do
+        late[key] = helper and want[key] == "click" and LateKey(key) or nil
         local action = helper and want[key] == "click" and Keys.Get(key, "hold")
-        local base = action and Keys.Get(key, "base")
+        local base = (action or late[key]) and Keys.Get(key, "base")
         if base and not T.BindingOf(base) and not T.HoldOf(base) and T.MacroText(base, Sh.lookup) then
             local c = "CLICK " .. Keys.BUTTON .. ":" .. TapName(key)
             tapCommand[key] = c
@@ -506,16 +554,22 @@ function Keys.Apply()
             elseif holdCommand[key] then chord = ChordOf(holdCommand[key]) end
             if chord and holdCommand[key] == "CLICK " .. Keys.BUTTON .. ":" .. x then macro = T.MacroText(action, Sh.lookup) end
         end
-        if chord then
+        if chord or late[key] then
             if tapCommand[key] then
                 tap = ChordOf(tapCommand[key])
                 tapMacro = tap and T.MacroText(Keys.Get(key, "base"), Sh.lookup)
             else
-                tap = tonumber((basePick[key] or ""):match("^h(%d)$"))
+                tap = tonumber((basePick[key] or ""):match(chord and "^h(%d)$" or "^h(%d+)$"))
             end
         end
-        holdChord[name], tapChord[name] = chord, tap
-        button:SetAttribute("gpc-hold-" .. name, chord and true or nil)
+        -- (a late key without a Hold: Base itself held once the wait is over. Base with no chord
+        -- to run through (all 4-9 taken): no wait, Base at the press as before)
+        if late[key] and not chord and not tap and Keys.Get(key, "base") then late[key] = nil end
+        local delay = chord and Keys.KEY_HOLD or Keys.LATE
+        if not chord and late[key] then chord = tap end
+        holdChord[name], tapChord[name], holdDelay[name] = chord, tap, delay
+        lateKey[name] = late[key]
+        button:SetAttribute("gpc-hold-" .. name, (chord or late[key]) and true or nil)
         for click, text in pairs({ [x] = macro or false, [y] = tapMacro or false }) do
             button:SetAttribute("*type-" .. click, text and "macro" or nil)
             button:SetAttribute("*macrotext-" .. click, text or nil)

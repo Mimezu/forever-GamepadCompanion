@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.7 (2026-11-29)
+
+- L2 + Mute (or any key with Focus UI, Radial or Ping on L2 / R2): Focus UI even when Mute comes a moment before L2. L2 counts as held only part-way into its pull, so the press was read as plain Mute and its Halo ring opened. A bare press now waits 0.1 s for a trigger (with WoW Helper); Mute alone opens its ring after that wait, or at a quicker release
+
 ## 0.84.6 (2026-11-29)
 
 - No error flood while moving in combat: the cursor probe read the secret run speed

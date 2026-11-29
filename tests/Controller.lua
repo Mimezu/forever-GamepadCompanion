@@ -748,11 +748,12 @@ do
     local rt = kb:GetAttribute("gpc-p6-rt")
     check(type(rt) == "string" and rt:find("^k%d+$") ~= nil, "R2: a macro")
     eq(kb:GetAttribute("*macrotext-" .. rt), ns.TouchModel.MacroText("window:checkminimap", ns.Shared.lookup), "R2: Check minimap's macro")
-    -- presses: Radial held while Options is, Focus UI on L2, the macro on R2
+    -- presses: Radial (a bare press waits Keys.LATE for a late L2, tapped at a quicker
+    -- release), Focus UI on L2, the macro on R2
     Holds()
     local ran, id = PressKey("PADFORWARD")
-    check(ran == nil and id == "h2", "Options: chord 2")
-    eq(Holds(), "2,0", "Options: held from press to release")
+    check(ran == nil and id == "none", "Options: nothing of the snippet's")
+    eq(Holds(), "2,0", "Options: chord 2 tapped at the release")
     ran, id = PressKey("PADFORWARD", true)
     check(ran == nil and id == "h1", "L2 + Options: chord 1")
     eq(Holds(), "1,0", "L2 + Options: Focus UI held, let go")
@@ -842,10 +843,10 @@ do
     eq(overrides[CHORD .. tostring(n)].owner, _G.GamepadCompanionGameChords, "on the game chords' owner")
     Holds()
     local _, id = PressKey("PADSOCIAL")
-    eq(id, base, "Create: the map's chord")
-    eq(Holds(), n .. ",0", "held while Create is")
+    eq(id, "none", "Create: waits for a late L2")
+    eq(Holds(), n .. ",0", "the map's chord, tapped at the release")
     -- PS: its screenshot on another chord
-    check(Keys.Set("PADSYSTEM", "lt", "bind:focus"), "L2 + PS: Focus UI")
+    check(Keys.Set("PADSYSTEM", "lt", "text:/cheer"), "L2 + PS: a macro")
     local ps = kb:GetAttribute("gpc-p7-base")
     local m = tonumber((ps or ""):match("^h(%d)$"))
     check(m and m >= 4 and m <= 9 and m ~= n, "PS: a chord of its own")
@@ -998,7 +999,7 @@ end
 do
     local watch = _G.GamepadCompanionKeyHold
     bindings.PADSOCIAL = "TOGGLEWORLDMAP"
-    check(Keys.Set("PADSOCIAL", "lt", "bind:focus"), "L2 + Create: Focus UI")
+    check(Keys.Set("PADSOCIAL", "lt", "text:/cheer"), "L2 + Create: a macro")
     Holds()
     pressed.PADSOCIAL = true
     Half("PADSOCIAL", true)
@@ -1197,6 +1198,100 @@ do
     ui.rows[1].scripts.OnClick(ui.rows[1])
     eq(ui.name.text, "Radial", "Base again")
     Keys.Set("PADSYSTEM", "hold", nil)
+    for _, l in ipairs(Keys.SLOTS) do Keys.Set("PADFORWARD", l, nil) end
+    IsAltKeyDown, IsControlKeyDown, IsShiftKeyDown = alt, ctrl, shift
+end
+
+-- L2 + Mute, the player's setup (2026-11-29): Mute a Halo ring, L2 + Mute Focus UI. L2 is a
+-- trigger, held only part-way into its pull: Mute's press often comes first. A bare press
+-- waits Keys.LATE for a trigger: L2 down in time is Focus UI, never the ring
+do
+    local watch = _G.GamepadCompanionKeyHold
+    local alt, ctrl, shift = IsAltKeyDown, IsControlKeyDown, IsShiftKeyDown
+    IsAltKeyDown, IsControlKeyDown, IsShiftKeyDown = Mod, Mod, Mod
+    local function ChordOf(command)
+        for n = 4, 9 do if Running(CHORD .. n) == command then return n end end
+    end
+    local function Tick(dt) NOW = NOW + dt; if watch.scripts.OnUpdate then watch.scripts.OnUpdate(watch, dt) end end
+    local function Down() pressed.PAD5 = true; return Half("PAD5", true) end
+    local function Up() pressed.PAD5 = nil; local id = Half("PAD5", false); pressed.PADLTRIGGER, pressed.PADRTRIGGER = nil, nil; return id end
+    HL.Hold(0); for _ = 1, 3 do HL.HoldTick() end
+    check(Keys.Set("PAD5", "base", "halo:1") and Keys.Set("PAD5", "lt", "bind:focus")
+        and Keys.Set("PAD5", "rt", "text:/goblin tracker"), "Mute: a ring; L2 + Mute: Focus UI; R2 + Mute: a macro")
+    local y = ChordOf("CLICK GamepadCompanionKeys:y8")
+    check(y ~= nil, "Mute's ring: our y8 click on a chord")
+    eq(kb:GetAttribute("*macrotext-y8"), "/click HaloButton t1 true", "y8 opens the ring")
+    eq(kb:GetAttribute("gpc-hold-p8"), true, "a bare Mute waits")
+    Holds()
+    -- Mute first, L2 30 ms later: Focus UI, the ring never
+    local ran = Down()
+    eq(ran, "none", "Mute first: nothing of the snippet's, no ring")
+    Tick(0.03); pressed.PADLTRIGGER = true; Tick(0.016)
+    eq(Holds(), "1", "L2 in time: Focus UI")
+    Tick(0.3)
+    eq(Holds(), "", "no ring after")
+    eq(Up(), "none", "the release: nothing of the snippet's")
+    eq(Holds(), "0", "Focus UI let go with Mute")
+    check(watch.scripts.OnUpdate == nil, "not watched after")
+    -- L2 first: as before, at the press
+    pressed.PADLTRIGGER = true
+    eq(Down(), "h1", "L2 first: Focus UI at the press")
+    Up()
+    eq(Holds(), "1,0", "held while Mute is")
+    -- Mute alone, a tap: the ring at the release
+    Down(); Tick(0.05); Up()
+    eq(Holds(), y .. ",0", "a tap: the ring's chord tapped")
+    -- Mute alone, held: the ring once the wait is over, held as long as Mute is
+    Down(); Tick(0.05); Tick(0.06)
+    eq(Holds(), tostring(y), "held: the ring")
+    Up()
+    eq(Holds(), "0", "let go, nothing more")
+    -- L2 too late: the ring stays, no Focus UI
+    Down(); Tick(0.06); Tick(0.06)
+    eq(Holds(), tostring(y), "the ring")
+    pressed.PADLTRIGGER = true; Tick(0.02)
+    eq(Holds(), "", "L2 late: nothing more")
+    Up(); Holds()
+    -- R2 late, a macro on it: can't run from the wait, the ring as before
+    Down(); Tick(0.03); pressed.PADRTRIGGER = true; Tick(0.03); Tick(0.06)
+    eq(Holds(), tostring(y), "R2 late, a macro: the ring")
+    Up(); Holds()
+    -- without WoW Helper: the ring at the press, as before
+    local data = WowHelperData
+    WowHelperData = {}
+    Keys.Apply()
+    eq(kb:GetAttribute("gpc-hold-p8"), nil, "no helper: no wait")
+    local id = Down()
+    eq(kb:GetAttribute("*macrotext-" .. id), "/click HaloButton t1 true", "no helper: the ring at the press")
+    Up()
+    WowHelperData = data
+    Keys.Apply()
+    -- no function on a trigger layer: no wait, Base at the press
+    check(Keys.Set("PAD5", "lt", "text:/wave"), "L2 + Mute: a macro")
+    eq(kb:GetAttribute("gpc-hold-p8"), nil, "no function on L2: no wait")
+    id = Down()
+    eq(kb:GetAttribute("*macrotext-" .. id), "/click HaloButton t1 true", "the ring at the press")
+    Up(); Holds()
+    Reset("PAD5")
+    -- Options, the player's: Radial, a Hold ring, L2 Focus UI. L2 late: Focus UI, no Hold ring
+    check(Keys.Set("PADFORWARD", "base", "bind:radial") and Keys.Set("PADFORWARD", "lt", "bind:focus")
+        and Keys.Set("PADFORWARD", "hold", "halo:1"), "Options: Radial, L2 Focus UI, Hold a ring")
+    local ring = ChordOf("CLICK HaloButton:p1")
+    Holds()
+    pressed.PADFORWARD = true; eq(Half("PADFORWARD", true), "none", "Options first")
+    Tick(0.04); pressed.PADLTRIGGER = true; Tick(0.016)
+    eq(Holds(), "1", "L2 in time: Focus UI")
+    Tick(0.4)
+    eq(Holds(), "", "the Hold's ring never")
+    pressed.PADFORWARD = nil; Half("PADFORWARD", false); pressed.PADLTRIGGER = nil
+    eq(Holds(), "0", "let go with Options")
+    -- and the Hold still a Hold
+    pressed.PADFORWARD = true; Half("PADFORWARD", true)
+    Tick(0.06); Tick(0.06); Tick(0.06); Tick(0.06); Tick(0.06)
+    eq(Holds(), tostring(ring), "held: the ring")
+    pressed.PADFORWARD = nil; Half("PADFORWARD", false)
+    eq(Holds(), "0", "let go")
+    eq(Keys.Runs("PADFORWARD", "hold"), true, "the Hold runs")
     for _, l in ipairs(Keys.SLOTS) do Keys.Set("PADFORWARD", l, nil) end
     IsAltKeyDown, IsControlKeyDown, IsShiftKeyDown = alt, ctrl, shift
 end
