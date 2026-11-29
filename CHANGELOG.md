@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.3 (2026-11-28)
+
+- The free look switch for WoW Helper's hovers is gone (the tooltip still didn't show); the cursor trace now records the game's modes, to the ms, while the helper's cursor is on the minimap. Reads only
+
 ## 0.84.2 (2026-11-28)
 
 - WoW Helper's node hovers while you ride: the pad's free look goes off while the helper's cursor is on the minimap and back on the moment it leaves (1 s at most); stopping mouse look (0.84.1) left free look on
