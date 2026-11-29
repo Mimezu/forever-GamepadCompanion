@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.89.4 (2026-11-29)
+
+- Node names: NodeSense's minimap searches off (none has found anything since the minimap's names turned secret, and one under way cost WoW Helper's next hover its tooltip)
+
 ## 0.89.3 (2026-11-29)
 
 - Minimap node tooltips while riding: no search sweeps the minimap while WoW Helper's cursor hovers it, nor for 3 s after (a Mithril ridden around: 13 tries, all during a search, none showed a tooltip)

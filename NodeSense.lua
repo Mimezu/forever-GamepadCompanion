@@ -387,6 +387,11 @@ S.PER_FRAME = 25          -- probes a frame (each builds the minimap tooltip's d
 S.EVERY = 1.0             -- s between sweeps
 S.QUIET = 3.0             -- s with no sweep after WoW Helper's cursor was last on the minimap
 S.SEARCH_EVERY = 12       -- s between searches for the reading while none is known
+-- (searches off, 2026-11-29, the user's choice: since the minimap's names turned secret
+-- (2026-11-25) no search has found a reading, and one under way as WoW Helper's cursor arrives
+-- costs that try its tooltip; WoW Helper names the dots itself. A reading already known still
+-- sweeps)
+S.SEARCH = false
 local store
 local function Store()
     if not store then
@@ -626,7 +631,7 @@ local function Step()
         if now < quietUntil then return end
         local known = Store().reading
         if known and now < nextAt then return end
-        if not known and now < searchAt then return end
+        if not known and (not S.SEARCH or now < searchAt) then return end
         local NCm = NC.Row and NC.Row()
         -- (the way of hovering is unknown: the soft cursor on or off, and the names read at
         -- once or a frame after the point moved, the minimap working them out in its own

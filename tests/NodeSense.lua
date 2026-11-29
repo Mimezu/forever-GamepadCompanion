@@ -123,9 +123,22 @@ near(S.Agree(0, -1, 0, -2), 1, 1e-9, "the same way: agrees")
 near(S.Agree(0, 1, 0, -2), -1, 1e-9, "mirrored: disagrees")
 eq(S.Agree(0, 0.001, 0, -1), nil, "too small to tell")
 
--- The sweep: the screen reading -----------------------------------------------------------------------
+-- Searches off by default (2026-11-29): with no reading known the minimap's point is never moved
 dots = { { e = 60, n = 40, name = "Mithril Deposit" }, { e = -90, n = -30, name = "Iron Deposit" },
     { e = 10, n = 120, name = "Truesilver Deposit" } }
+eq(S.SEARCH, false, "searches off by default")
+do
+    local was, n = Minimap.UpdateMouseoverAtPoint, 0
+    Minimap.UpdateMouseoverAtPoint = function(...) n = n + 1; return was(...) end
+    Run(3600)
+    eq(n, 0, "no reading, searches off: the minimap's point never moved in a minute")
+    eq(GamepadCompanionHapticsDB.nodeSense.reading, nil, "no reading found without a search")
+    Minimap.UpdateMouseoverAtPoint = was
+end
+-- (the searches, still there behind S.SEARCH, tested on)
+S.SEARCH = true
+
+-- The sweep: the screen reading -----------------------------------------------------------------------
 Run(600)
 eq(GamepadCompanionHapticsDB.nodeSense.reading, 1, "the screen reading found (the only one with dots)")
 eq(#S.dots, 3, "three dots")
