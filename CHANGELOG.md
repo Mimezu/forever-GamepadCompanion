@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.78.3 (2026-11-29)
+
+- WoW Helper 0.78.3: automatic reports once a day, at night, after WoW closes (no more hourly ones).
+
 ## 0.78.2 (2026-11-29)
 
 - WoW Helper 0.78.2: the DualSense speaker and HD come back by themselves after a USB drop (no helper restart); reports carry the USB power-saving setting.
