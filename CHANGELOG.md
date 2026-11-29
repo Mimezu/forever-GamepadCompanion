@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.78.2 (2026-11-29)
+
+- WoW Helper 0.78.2: the DualSense speaker and HD come back by themselves after a USB drop (no helper restart); reports carry the USB power-saving setting.
+
 ## 0.78.1 (2026-11-28)
 
 - WoW Helper 0.78.1: Send report (tray menu, Pad page), sent by itself every hour of play and at session end; addons update with WoW open (then /reload); the HD switch read right with no light row; Ten Minute Goblin and BindCards on the Addons page.
