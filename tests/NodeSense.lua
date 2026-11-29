@@ -206,5 +206,10 @@ do
     S.SetMode(1, nil)
 end
 
+-- The cursor over the minimap (free look and the helper's hovers) ------------------------------
+check(S.Over(1290, 123, 1150, 20, 200, 200), "on the minimap")
+check(not S.Over(682, 461, 1150, 20, 200, 200), "the free look centre: not")
+check(not S.Over(nil, 1, 0, 0, 1, 1), "no cursor: not")
+
 io.write(("NodeSense: %d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.83.2 (2026-11-28)
+
+- WoW Helper names nodes while you ride: with the pad's free look on, the cursor the helper puts on the minimap stops mouse look for that moment, so the game shows the node's tooltip (the next stick move turns free look on again). Never in combat
+
 ## 0.84.0 (2026-11-28)
 
 - **GatherMate's nodes on OpenMap's controller view** (OpenMap's map with the Gamepad UI): they were on Blizzard's map under it, unseen. The zones of the continent the map is on, from zone zoom in; the node's name on hover. GatherMate's own filters and "world map" switch. Nothing put on Blizzard's map. MapNodes.lua

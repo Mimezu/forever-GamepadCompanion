@@ -106,6 +106,7 @@ IsKeyDown
 IsMetaKeyDown
 IsMounted
 IsMouselooking
+MouselookStop
 IsGamePadCursorControlEnabled
 IsGamePadFreelookEnabled
 IsMouseButtonDown

@@ -732,6 +732,7 @@ local driver = CreateFrame("Frame")
 driver:SetScript("OnUpdate", function()
     Step()
     if S.CursorProbe then S.CursorProbe() end
+    if S.FreeCursorOnMinimap then S.FreeCursorOnMinimap() end
 end)
 
 -- Cursor probe (2026-11-28, for a while): what the game does with the cursor while you move.
@@ -755,6 +756,13 @@ do
         if v == nil then v = Get(GetCVar, name) end
         return v ~= nil and tostring(v) or "-"
     end
+    local function Line(text)
+        if type(GamepadCompanionTraceDB) ~= "table" then GamepadCompanionTraceDB = {} end
+        local t = GamepadCompanionTraceDB
+        t.cursor = type(t.cursor) == "table" and t.cursor or {}
+        t.cursor[#t.cursor + 1] = ("%s %s"):format(Get(date, "!%H:%M:%S") or "-", text)
+        while #t.cursor > 400 do table.remove(t.cursor, 1) end
+    end
     local lastState, nextAt, checkAt = nil, 0, 0
     function S.CursorProbe()
         local now = Get(GetTime) or 0
@@ -768,11 +776,32 @@ do
         if state == lastState and not (moving and now >= nextAt) then return end
         lastState, nextAt = state, now + 1
         local ok, x, y = pcall(GetCursorPosition)
-        local at = ok and x and ("%d,%d"):format(x, y) or "-"
-        if type(GamepadCompanionTraceDB) ~= "table" then GamepadCompanionTraceDB = {} end
-        local t = GamepadCompanionTraceDB
-        t.cursor = type(t.cursor) == "table" and t.cursor or {}
-        t.cursor[#t.cursor + 1] = ("%s %s cursor %s"):format(Get(date, "!%H:%M:%S") or "-", state, at)
-        while #t.cursor > 400 do table.remove(t.cursor, 1) end
+        Line(("%s cursor %s"):format(state, ok and x and ("%d,%d"):format(x, y) or "-"))
+    end
+
+    -- Free look and WoW Helper's node hovers (2026-11-28): with the pad's free look on, the game
+    -- shows no minimap tooltip even with the cursor on a dot (the probe: 20 hovers in a row),
+    -- and a hover named its node in 32 ms whenever free look had dropped. In free look the game
+    -- keeps the cursor at the screen's centre, so the cursor over the minimap means the helper
+    -- put it there: mouse look stops for that moment (the next stick move turns free look on
+    -- again, as the game does). Never in combat. Each stop is a line in the cursor trace.
+    function S.Over(x, y, left, bottom, w, h)
+        return (x and left and bottom and w and h and x >= left and x <= left + w and y >= bottom and y <= bottom + h) and true or false
+    end
+    local freedAt = 0
+    function S.FreeCursorOnMinimap()
+        if not Get(IsMouselooking) or Get(InCombatLockdown) then return end
+        local now = Get(GetTime) or 0
+        if now - freedAt < 0.1 then return end
+        local m = Minimap
+        if type(m) ~= "table" or not Get(m.IsVisible, m) then return end
+        local ok, x, y = pcall(GetCursorPosition)
+        local k = Get(m.GetEffectiveScale, m)
+        if not ok or not x or not k then return end
+        local l, b, w, h = Get(m.GetLeft, m), Get(m.GetBottom, m), Get(m.GetWidth, m), Get(m.GetHeight, m)
+        if not (l and b and w and h) or not S.Over(x, y, l * k, b * k, w * k, h * k) then return end
+        freedAt = now
+        local stopped = pcall(MouselookStop)
+        Line(("free look off for a hover: cursor %d,%d, stop %s, mlook %s"):format(x, y, stopped and "ok" or "refused", B(Get(IsMouselooking))))
     end
 end
