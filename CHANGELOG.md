@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.85.0 (2026-11-29)
+
+- Ore card: after each vein, a slip above the float with what came out of the rock, this trip's haul (veins, ore, stone, gems) and its worth, and the gold per hour once the trip is 10 minutes old. A trip ends when you rest in a town or an inn, or after 30 minutes without a vein. Prices come from Ten Minute Goblin (Auctionator, TSM), else the vendor. Setup > Fishing > Ore card
+
 ## 0.84.7 (2026-11-29)
 
 - L2 + Mute (or any key with Focus UI, Radial or Ping on L2 / R2): Focus UI even when Mute comes a moment before L2. L2 counts as held only part-way into its pull, so the press was read as plain Mute and its Halo ring opened. A bare press now waits 0.1 s for a trigger (with WoW Helper); Mute alone opens its ring after that wait, or at a quicker release

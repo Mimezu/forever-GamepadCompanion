@@ -243,3 +243,4 @@ CreateVector2D
 TaxiRequestEarlyLanding
 PaperDollFrame
 WorldFrame
+GetLootSourceInfo
