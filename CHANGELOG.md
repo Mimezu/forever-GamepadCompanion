@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.90.2 (2026-11-29)
+
+- Bags: the R3 Sort (hold) prompt shows beside the bag bar. It was laid against Blizzard's legend frame, which has no size of its own, so it sat hidden under their bar; now against their prompt box. The bank bar and this prompt share one legend builder (PadLegend.lua)
+
 ## 0.90.1 (2026-11-29)
 
 - Choose > Windows: Frame Gambit's Cinematic mode, Cinematic camera and Clean screenshot, to put on any pad button, combo, gesture or zone. They run Frame Gambit's own functions; its keybinds stay settable where they are

@@ -11,7 +11,7 @@
 -- the bag bar's □ reads "Send to bank" (set after their refresh, through a
 -- secure hook and widget calls: nothing written into Blizzard's tables).
 local _, ns = ...
-local Sh = ns.Shared
+local Sh, PL = ns.Shared, ns.PadLegend
 local B = {}
 ns.BankMove = B
 
@@ -114,11 +114,7 @@ end)
 -- The bag bar's □ -----------------------------------------------------------------
 -- Blizzard's bag footers (PromptedBindingFooter): their legend's PAD3 prompt.
 
-local function BagFrames()
-    local list = { _G.ContainerFrameCombinedBags }
-    for i = 1, (_G.NUM_CONTAINER_FRAMES or 13) do list[#list + 1] = _G["ContainerFrame" .. i] end
-    return list
-end
+local BagFrames = PL.BagFrames
 
 -- (the legend keeps a prompt per template + keys + divider: "StandardOneIconPAD3SLASH";
 -- Blizzard re-labels it on every focus change, per item: Use, Equip, Open...)
@@ -139,16 +135,7 @@ end
 
 local originals = setmetatable({}, { __mode = "k" })   -- prompt -> Blizzard's text we covered
 
-local function SetPrompt(prompt, legend, text)
-    Call(prompt.SetPromptText, prompt, text)
-    Call(legend.ApplyDefaultPromptPositioning, legend)
-end
-
-local function PromptText(prompt)
-    local desc = prompt.ControlDescText
-    local fs = type(desc) == "table" and desc.FontString
-    return fs and Call(fs.GetText, fs)
-end
+local SetPrompt, PromptText = PL.SetText, PL.TextOf
 
 -- After Blizzard's refresh: "Send to bank" while the bank is open
 local function Relabel(footer)
@@ -184,39 +171,21 @@ local holder = CreateFrame("Frame", nil, UIParent)
 holder:Hide()
 local bar   -- Blizzard's legend, or false when this client has none
 
-local function Text(name, fallback)
-    local t = _G[name]
-    return type(t) == "string" and t ~= "" and t or fallback
-end
+local Text = PL.Text
 
 local prompts = {}   -- id -> the bank bar's prompt frame
 local sendLit
 
--- Built as Blizzard's footer builds its legend: one prompt per key, in their
--- key order, their template and divider, then their layout
+-- Built as Blizzard's footer builds its legend (PadLegend): their key order
 local function Bar()
     if bar ~= nil then return bar or nil end
     bar = false
-    local L = _G.InputPromptLegends
-    if not (L and L.CreateInputLegend) then return nil end
-    local ok, made = pcall(function()
-        local l = L.CreateInputLegend(holder, "legend")
-        local divider = _G.GAMEPAD_PROMPT_DIVIDER_SLASH or "SLASH"
-        for _, a in ipairs({
-            { "select", B.SELECT_KEY, Text("ACTION_LABEL_SELECT", "Select") },
-            { "send", B.KEY, B.LABEL.bank },
-            { "close", B.CLOSE_KEY, Text("FRAME_ACTION_CLOSE", "Close") },
-        }) do
-            local prompt = l:GetOrCreatePromptFrameUsingTemplateAndInputs("StandardOneIcon", { a[2] }, divider)
-            prompt:SetPromptText(a[3])
-            prompt:EnablePrompt()
-            prompt:Show()
-            prompts[a[1]] = prompt
-        end
-        l:ApplyDefaultPromptPositioning()
-        return l
-    end)
-    if ok and made then bar = made end
+    local made, p = PL.New(holder, {
+        { "select", B.SELECT_KEY, Text("ACTION_LABEL_SELECT", "Select") },
+        { "send", B.KEY, B.LABEL.bank },
+        { "close", B.CLOSE_KEY, Text("FRAME_ACTION_CLOSE", "Close") },
+    })
+    if made then bar, prompts = made, p end
     return bar or nil
 end
 
@@ -224,9 +193,8 @@ end
 local function Place(l, bank)
     local point, relPoint, x, y = "TOPLEFT", "BOTTOMLEFT", 0, 0
     for _, frame in ipairs(BagFrames()) do
-        local footer = type(frame) == "table" and frame.gamepadFooter
-        local legend = type(footer) == "table" and footer.inputLegend
-        if type(legend) == "table" and legend.GetPoint then
+        local legend = PL.BagLegend(frame)
+        if legend and legend.GetPoint then
             local p, rel, rp, px, py = Call(legend.GetPoint, legend, 1)
             if p and rel == frame then point, relPoint, x, y = p, rp, px or 0, py or 0; break end
         end

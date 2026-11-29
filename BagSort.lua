@@ -41,23 +41,14 @@ end
 
 if not CreateFrame then return end
 
-local Sh = ns.Shared
-
-local function Call(fn, ...)
-    if type(fn) ~= "function" then return nil end
-    local ok, a, b = pcall(fn, ...)
-    if ok then return a, b end
-end
+local Sh, PL = ns.Shared, ns.PadLegend
+local Call = PL.Call
 local function InCombat() return InCombatLockdown and InCombatLockdown() end
 
 function BS.Enabled() return Sh.CharDB().bagSort ~= false end
 function BS.SetEnabled(on) Sh.CharDB().bagSort = on == true; BS.Refresh() end
 
-local function BagFrames()
-    local list = { _G.ContainerFrameCombinedBags }
-    for i = 1, (_G.NUM_CONTAINER_FRAMES or 13) do list[#list + 1] = _G["ContainerFrame" .. i] end
-    return list
-end
+local BagFrames = PL.BagFrames
 
 local function GamepadUI()
     local util = _G.InputUtil
@@ -152,19 +143,9 @@ local legend, prompt   -- Blizzard's legend widget, or false
 local function Legend()
     if legend ~= nil then return legend or nil end
     legend = false
-    local L = _G.InputPromptLegends
-    if not (L and L.CreateInputLegend) then return nil end
-    local ok, l, p = pcall(function()
-        local l = L.CreateInputLegend(holder, "legend")
-        local p = l:GetOrCreatePromptFrameUsingTemplateAndInputs("StandardOneIcon", { BS.KEY },
-            _G.GAMEPAD_PROMPT_DIVIDER_SLASH or "SLASH")
-        p:SetPromptText(BS.Countdown(BS.LABEL))
-        p:EnablePrompt()
-        p:Show()
-        l:ApplyDefaultPromptPositioning()
-        return l, p
-    end)
-    if ok and l then legend, prompt = l, p end
+    local l, prompts, err = PL.New(holder, { { "sort", BS.KEY, BS.Countdown(BS.LABEL) } })
+    if l then legend, prompt = l, prompts.sort
+    elseif err and ns.Keys and ns.Keys.Trace then pcall(ns.Keys.Trace, "bag sort prompt: " .. tostring(err)) end
     return legend or nil
 end
 
@@ -172,18 +153,17 @@ local shownText
 local function SetText(text)
     if not prompt or text == shownText then return end
     shownText = text
-    Call(prompt.SetPromptText, prompt, text)
-    Call(legend.ApplyDefaultPromptPositioning, legend)
+    PL.SetText(prompt, legend, text)
 end
 
--- (beside Blizzard's bar under that bag: our legend's left on its right)
+-- (beside Blizzard's bar under that bag: our box's left on their box's right. Their legend
+-- frame has no size of its own: its prompt box has)
 local function Place(bag)
-    local footer = bag.gamepadFooter
-    local theirs = type(footer) == "table" and footer.inputLegend
+    local theirs = PL.BagLegend(bag)
     if Call(holder.GetParent, holder) ~= bag then Call(holder.SetParent, holder, bag) end
     legend:ClearAllPoints()
-    if type(theirs) == "table" and Call(theirs.IsShown, theirs) then
-        legend:SetPoint("LEFT", theirs, "RIGHT", 8, 0)
+    if theirs and Call(theirs.IsShown, theirs) then
+        legend:SetPoint("TOPLEFT", PL.Box(theirs), "TOPRIGHT", 4, 0)
     else
         legend:SetPoint("TOPLEFT", bag, "BOTTOMLEFT", 0, -4)
     end

@@ -8,6 +8,7 @@ local function check(ok, label)
 end
 local function eq(a, b, label) check(a == b, label .. " (got " .. tostring(a) .. ", want " .. tostring(b) .. ")") end
 local function Load(ns)
+    assert(loadfile(root .. "/PadLegend.lua"))("GamepadCompanion", ns)
     assert(loadfile(root .. "/BagSort.lua"))("GamepadCompanion", ns)
     return ns.BagSort
 end
@@ -66,6 +67,24 @@ ContainerFrameCombinedBags = bag
 GamepadMode = { FrameControlsManager = { isUIFocused = true, focusedFrame = bag } }
 local ns = { Shared = { CharDB = function() GamepadCompanionCharDB = GamepadCompanionCharDB or {}; return GamepadCompanionCharDB end,
     Claim = function() end } }
+local theirBox = { name = "their box" }
+bag.gamepadFooter = { inputLegend = { promptContainerFrame = theirBox, IsShown = function() return true end } }
+local made, anchor
+local function Prompt()
+    local p = { texts = {} }
+    function p:SetPromptText(t) self.text = t end
+    function p:EnablePrompt() end
+    function p:Show() end
+    return p
+end
+InputPromptLegends = { CreateInputLegend = function()
+    made = { prompt = Prompt() }
+    function made:GetOrCreatePromptFrameUsingTemplateAndInputs(_, keys) self.keys = keys; return self.prompt end
+    function made:ApplyDefaultPromptPositioning() end
+    function made:ClearAllPoints() end
+    function made:SetPoint(p, rel, rp, x) anchor = { p, rel, rp, x } end
+    return made
+end }
 BS = Load(ns)
 local button = frames[2]
 eq(button.name, "GamepadCompanionBagSort", "the button")
@@ -115,6 +134,21 @@ BS.SetEnabled(false)
 check(not BS.IsBound(), "off")
 BS.SetEnabled(true)
 check(BS.IsBound(), "on")
+-- the prompt: our legend's box beside Blizzard's box (not their sizeless legend frame)
+BS.Refresh()
+check(made ~= nil, "a legend of ours")
+eq(made.keys and made.keys[1], "PADRSTICK", "R3's glyph")
+eq(made.prompt.text, "Sort (hold)", "at rest")
+eq(anchor and anchor[2], theirBox, "beside Blizzard's prompt box")
+eq(anchor and anchor[3], "TOPRIGHT", "on its right")
+button.scripts.PreClick(button, "LeftButton", true)
+now = now + 0.3
+watch.scripts.OnUpdate(watch, 0.3)
+eq(made.prompt.text, "Sort 1", "held: counting down")
+button.scripts.PreClick(button, "LeftButton", false)
+button.scripts.PostClick(button, "LeftButton", false)
+eq(made.prompt.text, "Sort (hold)", "let go: at rest again")
+
 -- a fight
 combat = true
 eq(BS.Sort(), false, "no sort in a fight")

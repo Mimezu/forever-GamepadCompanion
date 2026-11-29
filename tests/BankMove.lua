@@ -131,6 +131,7 @@ BankFrame.shown = false
 
 local ns = {}
 assert(loadfile(root .. "/Shared.lua"))("GamepadCompanion", ns)
+assert(loadfile(root .. "/PadLegend.lua"))("GamepadCompanion", ns)
 assert(loadfile(root .. "/BankMove.lua"))("GamepadCompanion", ns)
 local B = ns.BankMove
 local events
