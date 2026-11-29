@@ -250,3 +250,4 @@ MimezuPad
 C_AuctionHouse
 GetBonusBarOffset
 CameraZoomOut
+SetGamePadCursorControl

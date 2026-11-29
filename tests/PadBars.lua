@@ -295,5 +295,40 @@ cvars.GamePadCameraPitchSpeed = "0"
 owner.OnEvent(owner, "PLAYER_ENTERING_WORLD")
 eq(cvars.GamePadCameraPitchSpeed, "0.9", "a login puts it back")
 
+-- a loot gives the pad back: the cursor off again if it was off
+local cursorOn, freelook, cursorSets = false, true, 0
+IsGamePadCursorControlEnabled = function() return cursorOn end
+IsGamePadFreelookEnabled = function() return freelook end
+SetGamePadCursorControl = function(on) cursorOn = on; cursorSets = cursorSets + 1 end
+local lootFrame
+for _, f in ipairs(frames) do if f.events.LOOT_CLOSED then lootFrame = f end end
+check(lootFrame ~= nil, "the loot watcher")
+lootFrame.OnEvent(lootFrame, "LOOT_READY")
+cursorOn = true                      -- (the game's, with the loot window)
+lootFrame.OnEvent(lootFrame, "LOOT_CLOSED")
+eq(cursorOn, false, "loot closed: the pad cursor off again")
+eq(cursorSets, 1, "once")
+-- the cursor already on at the loot (a window open): left as it is
+cursorOn = true
+lootFrame.OnEvent(lootFrame, "LOOT_READY")
+lootFrame.OnEvent(lootFrame, "LOOT_CLOSED")
+eq(cursorOn, true, "on before the loot: stays on")
+-- a mouse player (no free-look): untouched
+cursorOn, freelook = false, false
+lootFrame.OnEvent(lootFrame, "LOOT_READY")
+cursorOn = true
+lootFrame.OnEvent(lootFrame, "LOOT_CLOSED")
+eq(cursorOn, true, "no free-look at the loot: untouched")
+-- gamepad mode on: not ours
+cursorOn, freelook = false, true
+gamepadUI = true
+PB.Apply()
+lootFrame.OnEvent(lootFrame, "LOOT_READY")
+cursorOn = true
+lootFrame.OnEvent(lootFrame, "LOOT_CLOSED")
+eq(cursorOn, true, "gamepad mode: Blizzard's")
+gamepadUI = false
+PB.Apply()
+
 print(("PadBars: %d checks, %d failures"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

@@ -2,6 +2,10 @@
 
 ## 0.89.1 (2026-11-29)
 
+- Without gamepad mode: after a loot (ore, herbs, fish, a mob) R2 mines, fishes and casts again at once. The game turned its pad cursor on with the loot and left it on till a stick moved, and with that cursor R2 is a mouse left click. It is turned off again when the loot closes, if it was off before
+
+## 0.89.1 (2026-11-29)
+
 - Node hovers kept in their own trace (GamepadCompanionTraceDB.hovers, the last 200): riding, the cursor probe's line each second had pushed every hover out within minutes. Each arrival says your speed, mounted, the minimap's own mouse-over, the reading, the sweep under way and the soft cursor; each leaving, how long the cursor stayed and when the tooltip came
 
 ## 0.89.0 (2026-11-29)

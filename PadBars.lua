@@ -8,7 +8,8 @@
 -- A stance, form or stealth bar takes the bar gamepad mode gives it (GamepadStanceBarOverride),
 -- on its page. L1 / R1 (asked, as in your gamepad mode): a tap targets the next friendly /
 -- hostile at its release; both held, the right stick sets the camera's distance (up closer),
--- the camera's turn and pitch stilled meanwhile. Nothing else: no sticks, no menus.
+-- the camera's turn and pitch stilled meanwhile. After a loot, the game's pad cursor (R2 its
+-- left click) is turned off again. Nothing else: no sticks, no menus.
 --
 -- Anything that wouldn't match runs nothing, never something else:
 --   a possess, override or vehicle bar, the special page; L1 / R1 held (Blizzard's target bars);
@@ -214,9 +215,10 @@ button:HookScript("OnClick", function(self, b, down)
     local id = self:GetAttribute("*action-a")
     local kind, what = nil, nil
     if type(id) == "number" then kind, what = GetActionInfo(id) end
-    PB.Trace(("press %s %s bars %s action %s %s %s shift %s ctrl %s"):format(tostring(b), down and "down" or "up",
+    PB.Trace(("press %s %s bars %s action %s %s %s shift %s ctrl %s cursor %s"):format(tostring(b), down and "down" or "up",
         tostring(self:GetAttribute("state-bars")), tostring(id), tostring(kind), tostring(what),
-        tostring(IsShiftKeyDown and IsShiftKeyDown()), tostring(IsControlKeyDown and IsControlKeyDown())))
+        tostring(IsShiftKeyDown and IsShiftKeyDown()), tostring(IsControlKeyDown and IsControlKeyDown()),
+        tostring(IsGamePadCursorControlEnabled and IsGamePadCursorControlEnabled())))
 end)
 
 local owner = CreateFrame("Frame")
@@ -416,6 +418,34 @@ zoomer:SetScript("OnUpdate", function(_, dt)
     if step < 0 and CameraZoomIn then CameraZoomIn(-step)
     elseif step > 0 and CameraZoomOut then CameraZoomOut(step) end
 end)
+
+-- After a loot (ore, herbs, fish, a mob) the game turns its pad cursor on and leaves it on
+-- till a stick moves; with that cursor R2 is a mouse left click (GamePadCursorLeftClick) and R1
+-- a right click, so R2 couldn't mine, fish or cast again. Gamepad mode turns it off itself;
+-- without it: off again when the loot closes, if it was off at the loot with the pad in
+-- free-look (a pad player's loot)
+local lootPad
+local function GiveBack()
+    local before = lootPad
+    lootPad = nil
+    if not (applied and before and before.cursor == false and before.freelook == true) then return end
+    if SetGamePadCursorControl and IsGamePadCursorControlEnabled and Call(IsGamePadCursorControlEnabled) then
+        pcall(SetGamePadCursorControl, false)
+        PB.Trace("loot closed: pad cursor off again")
+    end
+end
+PB.GiveBack = GiveBack   -- (tests)
+local loot = CreateFrame("Frame")
+loot:SetScript("OnEvent", function(_, event)
+    if event == "LOOT_READY" or event == "LOOT_OPENED" then
+        if not lootPad and applied then
+            lootPad = { cursor = Call(IsGamePadCursorControlEnabled) == true, freelook = Call(IsGamePadFreelookEnabled) == true }
+        end
+    elseif event == "LOOT_CLOSED" then
+        if C_Timer and C_Timer.After then C_Timer.After(0, GiveBack) else GiveBack() end
+    end
+end)
+for _, event in ipairs({ "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED" }) do pcall(loot.RegisterEvent, loot, event) end
 
 owner:SetScript("OnEvent", function(_, event)
     if event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_ENTERING_WORLD" then
