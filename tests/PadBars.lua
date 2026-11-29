@@ -160,6 +160,7 @@ CreateFrame = function(kind, name)
     function fr:SetSize() end
     function fr:SetPoint() end
     function fr:SetScript(k, fn) self[k] = fn end
+    function fr:HookScript(k, fn) self["hook" .. k] = fn end
     function fr:RegisterEvent(e) self.events[e] = true end
     frames[#frames + 1] = fr
     return fr

@@ -180,6 +180,15 @@ button:RegisterForClicks("AnyDown", "AnyUp")
 button:SetAttribute("*type-a", "action")
 SecureHandlerWrapScript(button, "OnClick", button, PB.SNIPPET)
 if RegisterStateDriver then RegisterStateDriver(button, "bars", PB.STATES) end
+-- (each press, after the click: what the snippet picked and what the slot holds)
+button:HookScript("OnClick", function(self, b, down)
+    local id = self:GetAttribute("*action-a")
+    local kind, what = nil, nil
+    if type(id) == "number" then kind, what = GetActionInfo(id) end
+    PB.Trace(("press %s %s bars %s action %s %s %s shift %s ctrl %s"):format(tostring(b), down and "down" or "up",
+        tostring(self:GetAttribute("state-bars")), tostring(id), tostring(kind), tostring(what),
+        tostring(IsShiftKeyDown and IsShiftKeyDown()), tostring(IsControlKeyDown and IsControlKeyDown())))
+end)
 
 local owner = CreateFrame("Frame")
 local applied = false   -- bindings on now
@@ -299,7 +308,18 @@ function PB.Apply()
         else SetOverrideBinding(owner, false, key, what) end
     end
     applied, last = true, sig
+    PB.Trace(("apply page %s mods %s stance %s/%s util %s consts %s base2 %s lt5 %s rt3 %s both8 %s SHIFT-PAD3 %s PADDUP %s")
+        :format(tostring(Page()), tostring(PB.TriggerSendsModifier(Emulate())), tostring(stancePage), tostring(stanceLayer),
+        tostring(_G.GamepadActionBarBindingUtil ~= nil), tostring(C.Constants() ~= nil),
+        tostring(plan.attrs["gpc-base-2"]), tostring(plan.attrs["gpc-lt-5"]), tostring(plan.attrs["gpc-rt-3"]),
+        tostring(plan.attrs["gpc-both-8"]), tostring(Call(GetBindingAction, "SHIFT-PAD3", true)),
+        tostring(Call(GetBindingAction, "PADDUP", true))))
     return true
+end
+
+-- (the trace: GamepadCompanionTraceDB.padbars, read after a /reload; to go once the bars are checked)
+function PB.Trace(line)
+    if ns.Keys and ns.Keys.Trace then pcall(ns.Keys.Trace, line, "padbars") end
 end
 
 function PB.SetEnabled(on)
