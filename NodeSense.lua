@@ -783,25 +783,38 @@ do
     -- shows no minimap tooltip even with the cursor on a dot (the probe: 20 hovers in a row),
     -- and a hover named its node in 32 ms whenever free look had dropped. In free look the game
     -- keeps the cursor at the screen's centre, so the cursor over the minimap means the helper
-    -- put it there: mouse look stops for that moment (the next stick move turns free look on
-    -- again, as the game does). Never in combat. Each stop is a line in the cursor trace.
+    -- put it there: free look goes off (SetGamePadFreeLook, as Halo's rings do) while it is
+    -- there, and comes back the moment it leaves, 1 s at most. MouselookStop alone left free
+    -- look on (0.84.1). Never in combat. Each switch is a line in the cursor trace.
     function S.Over(x, y, left, bottom, w, h)
         return (x and left and bottom and w and h and x >= left and x <= left + w and y >= bottom and y <= bottom + h) and true or false
     end
-    local freedAt = 0
-    function S.FreeCursorOnMinimap()
-        if not Get(IsMouselooking) or Get(InCombatLockdown) then return end
-        local now = Get(GetTime) or 0
-        if now - freedAt < 0.1 then return end
+    local offAt
+    local function OnMinimap()
         local m = Minimap
-        if type(m) ~= "table" or not Get(m.IsVisible, m) then return end
+        if type(m) ~= "table" or not Get(m.IsVisible, m) then return false end
         local ok, x, y = pcall(GetCursorPosition)
         local k = Get(m.GetEffectiveScale, m)
-        if not ok or not x or not k then return end
+        if not ok or not x or not k then return false end
         local l, b, w, h = Get(m.GetLeft, m), Get(m.GetBottom, m), Get(m.GetWidth, m), Get(m.GetHeight, m)
-        if not (l and b and w and h) or not S.Over(x, y, l * k, b * k, w * k, h * k) then return end
-        freedAt = now
-        local stopped = pcall(MouselookStop)
-        Line(("free look off for a hover: cursor %d,%d, stop %s, mlook %s"):format(x, y, stopped and "ok" or "refused", B(Get(IsMouselooking))))
+        return S.Over(x, y, (l or 0) * k, (b or 0) * k, (w or 0) * k, (h or 0) * k) and l ~= nil, x, y
+    end
+    function S.FreeCursorOnMinimap()
+        local now = Get(GetTime) or 0
+        if offAt then
+            -- (ours: back on once the cursor left the minimap, or after 1 s, or a fight)
+            if not OnMinimap() or now - offAt > 1 or Get(InCombatLockdown) then
+                offAt = nil
+                local ok = pcall(SetGamePadFreeLook, true)
+                Line(("free look back on: %s, freelook %s"):format(ok and "ok" or "refused", B(Get(IsGamePadFreelookEnabled))))
+            end
+            return
+        end
+        if not Get(IsGamePadFreelookEnabled) or Get(InCombatLockdown) then return end
+        local on, x, y = OnMinimap()
+        if not on then return end
+        offAt = now
+        local ok = pcall(SetGamePadFreeLook, false)
+        Line(("free look off for a hover: cursor %d,%d, %s, freelook %s mlook %s"):format(x, y, ok and "ok" or "refused", B(Get(IsGamePadFreelookEnabled)), B(Get(IsMouselooking))))
     end
 end

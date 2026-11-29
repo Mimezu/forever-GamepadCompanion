@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.84.2 (2026-11-28)
+
+- WoW Helper's node hovers while you ride: the pad's free look goes off while the helper's cursor is on the minimap and back on the moment it leaves (1 s at most); stopping mouse look (0.84.1) left free look on
+
 ## 0.84.1 (2026-11-28)
 
 - WoW Helper names nodes while you ride: with the pad's free look on, the cursor the helper puts on the minimap stops mouse look for that moment, so the game shows the node's tooltip (the next stick move turns free look on again). Never in combat
