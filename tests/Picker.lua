@@ -42,3 +42,19 @@ do
     C_MountJournal, C_PetJournal = nil, nil
     io.write("PASS: action picker: Quick use, Mounts and Pets listed, icon paths whole" .. string.char(10))
 end
+
+-- The category column: rows tighten to fit, never below 19
+do
+    local function Cats(spells, more)
+        local out = {}
+        for i = 1, spells do out[#out + 1] = { group = "Spells" } end
+        for i = 1, more do out[#out + 1] = { group = "More" } end
+        return out
+    end
+    assert(P.RowStep(Cats(4, 6), 406) == 27, "few: the usual 27")
+    local step = P.RowStep(Cats(4, 12), 406)
+    assert(step < 27 and 2 * 22 + 16 * step <= 406, "sixteen and two headers fit the column (step " .. step .. ")")
+    assert(P.RowStep(Cats(8, 30), 406) == 19, "never below 19")
+    assert(P.RowStep({}, 406) == 27, "none")
+    io.write("PASS: action picker: the category column fits" .. string.char(10))
+end

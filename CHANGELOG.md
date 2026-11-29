@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.90.3 (2026-11-29)
+
+- Choose: the category list fits its column again. With Chat and Gamepad added, Typed macro ran out of the window; the rows now tighten when there are many
+
 ## 0.90.2 (2026-11-29)
 
 - Bags: the R3 Sort (hold) prompt shows beside the bag bar. It was laid against Blizzard's legend frame, which has no size of its own, so it sat hidden under their bar; now against their prompt box. The bank bar and this prompt share one legend builder (PadLegend.lua)

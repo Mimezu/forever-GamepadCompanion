@@ -367,10 +367,25 @@ local function Page(delta)
     Refresh()
 end
 
+-- The category column's row step: 27 when they fit, tighter (to MIN_STEP) when there are many
+-- (16 categories and two headers overflowed the column, 2026-11-29)
+local HEADER, STEP, MIN_STEP = 22, 27, 19
+function Picker.RowStep(categories, height)
+    local n, groups, last = 0, 0, nil
+    for _, cat in ipairs(categories or {}) do
+        n = n + 1
+        if cat.group ~= last then last = cat.group; groups = groups + 1 end
+    end
+    if n == 0 then return STEP end
+    local step = math.floor((height - groups * HEADER) / n)
+    return math.max(MIN_STEP, math.min(STEP, step))
+end
+
 local function LayoutCategories()
     for _, b in pairs(ui.cats) do b:Hide() end
     for _, h in ipairs(ui.groups or {}) do h:Hide() end
     ui.groups = ui.groups or {}
+    local step = Picker.RowStep(ui.categories, ui.left:GetHeight())
     local y, lastGroup, g = 0, nil, 0
     for _, cat in ipairs(ui.categories) do
         if cat.group ~= lastGroup then
@@ -382,7 +397,7 @@ local function LayoutCategories()
             h:SetPoint("TOPLEFT", 2, y - 4)
             h:SetText(cat.group)
             h:Show()
-            y = y - 22
+            y = y - HEADER
         end
         local b = ui.cats[cat.key]
         if not b then
@@ -391,6 +406,7 @@ local function LayoutCategories()
         end
         b:ClearAllPoints()
         b:SetPoint("TOPLEFT", 0, y)
+        b:SetHeight(step - 3)
         b.label:SetText(cat.label)
         b:SetScript("OnClick", function()
             category, offset, query = cat, 0, ""
@@ -399,7 +415,7 @@ local function LayoutCategories()
             Refresh()
         end)
         b:Show()
-        y = y - 27
+        y = y - step
     end
 end
 
