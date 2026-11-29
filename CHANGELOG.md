@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.90.1 (2026-11-29)
+
+- Choose > Windows: Frame Gambit's Cinematic mode, Cinematic camera and Clean screenshot, to put on any pad button, combo, gesture or zone. They run Frame Gambit's own functions; its keybinds stay settable where they are
+
 ## 0.90.0 (2026-11-29)
 
 - Bags: hold R3 while a bag window has the pad's focus to clean up the bags (Blizzard's sort). A tap still does what R3 does (your Halo ring). The bag bar shows R3 Sort (hold), counting down while held, as Blizzard's hold buttons do. Gamepad mode, out of combat

@@ -628,6 +628,14 @@ T.WINDOWS = {
     -- (Floating Map's own card: its own window, Blizzard's map untouched; nothing without the addon)
     { key = "floatingmap", label = "Floating map", icon = I .. "INV_Misc_Map02",
         run = "if FloatingMap_Toggle then FloatingMap_Toggle() end" },
+    -- (Frame Gambit's own keybinds, as cards: the same functions its Bindings.xml runs; nothing
+    -- without the addon. Its keybinds stay where they are)
+    { key = "fgcinematic", label = "Cinematic mode", icon = I .. "INV_Misc_Spyglass_03",
+        run = "if FrameGambit_ToggleCinematic then FrameGambit_ToggleCinematic() end" },
+    { key = "fgcamera", label = "Cinematic camera", icon = I .. "Ability_Hunter_EagleEye",
+        run = "if FrameGambit_ToggleCinematicCamera then FrameGambit_ToggleCinematicCamera() end" },
+    { key = "fgscreenshot", label = "Clean screenshot", icon = I .. "INV_Misc_Gem_Pearl_04",
+        run = "if FrameGambit_CleanScreenshot then FrameGambit_CleanScreenshot() end" },
     { key = "collections", label = "Collections", atlas = R .. "collections", icon = I .. "Ability_Mount_RidingHorse",
         buttons = { "CollectionsMicroButton" }, run = "ToggleCollectionsJournal()" },
     { key = "mounts", label = "Mounts", icon = I .. "Ability_Mount_RidingHorse",
