@@ -710,6 +710,7 @@ function API.SetMinimap(shown, angle)
 end
 
 eventFrame:SetScript("OnEvent", function(_, event, arg)
+    if event == "CVAR_UPDATE" and ns.Shared and not ns.Shared.PadCVar(arg) then return end
     if event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_ENTERING_WORLD" or event == "GAME_PAD_CONNECTED" then
         for _, record in pairs(records) do record.failed = nil end
     end

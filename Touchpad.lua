@@ -845,6 +845,7 @@ events:SetScript("OnEvent", function(_, event, arg)
         return
     end
     if not loaded then return end
+    if event == "CVAR_UPDATE" and not ns.Shared.PadCVar(arg) then return end
     if event == "PLAYER_LOGOUT" then
         if chordLent or settings.chordSaved then Touch.RestoreChord() end
         BlockTouchCursor(false)

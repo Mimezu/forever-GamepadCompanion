@@ -330,5 +330,23 @@ eq(cursorOn, true, "gamepad mode: Blizzard's")
 gamepadUI = false
 PB.Apply()
 
+-- a game setting changed: a camera CVar (autorun's turn, the zoom) applies nothing again
+do
+    local shared = {}
+    hooksecurefunc = hooksecurefunc or function() end   -- (Shared.lua hooks at load)
+    assert(loadfile(root .. "/Shared.lua"))("GamepadCompanion", shared)
+    ns.Shared.PadCVar = shared.Shared.PadCVar
+    local applies, real = 0, PB.Apply
+    PB.Apply = function(...) applies = applies + 1; return real(...) end
+    local savedTimer = C_Timer
+    C_Timer = { After = function(_, fn) fn() end, NewTicker = savedTimer and savedTimer.NewTicker }
+    owner.OnEvent(owner, "CVAR_UPDATE", "GamePadTurnWithCamera", "2")
+    owner.OnEvent(owner, "CVAR_UPDATE", "GamePadCameraYawSpeed", "0")
+    eq(applies, 0, "camera CVars: not applied again")
+    owner.OnEvent(owner, "CVAR_UPDATE", "GamePadEmulateShift", "PADLTRIGGER")
+    eq(applies, 1, "a gamepad CVar: applied again")
+    C_Timer, PB.Apply = savedTimer, real
+end
+
 print(("PadBars: %d checks, %d failures"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

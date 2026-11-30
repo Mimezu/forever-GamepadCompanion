@@ -59,6 +59,17 @@ function Sh.PadDown(buttons, key)
     return buttons[index + 1] and true or false
 end
 
+-- Game settings ----------------------------------------------------------------
+-- A CVar change that can change the pad's bindings and bars (CVAR_UPDATE's name): a gamepad
+-- CVar, never a camera one. Autorun's turn, the L1 + R1 zoom and the pitch write camera CVars
+-- while playing, and each change rebuilt every binding in Core, PadBars and Touchpad: 50-130 ms
+-- freezes (2026-11-30). No name: counts.
+function Sh.PadCVar(name)
+    if type(name) ~= "string" then return true end
+    name = name:lower()
+    return name:find("gamepad", 1, true) ~= nil and name:find("camera", 1, true) == nil
+end
+
 -- A trigger's binding changes only once both have been up a while: the pad reads a trigger up a
 -- moment before the game has run its release, and L2 rebound in that moment lost the bars' L2
 -- release (the L2 bar stuck till /reload, 2026-11-22). held(): a trigger down now; grace():

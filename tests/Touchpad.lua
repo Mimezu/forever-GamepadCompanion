@@ -582,5 +582,31 @@ do
     eq(GetBindingAction("PADBACK"), "CLICK GamepadCompanionTouchClick:LeftButton", "the pad read late: zones bound by the watcher")
 end
 
+-- A game setting changed: only a gamepad one, never a camera one, binds again (autorun's turn
+-- and the zoom write camera CVars while playing: each rebuilt every binding, 2026-11-30)
+do
+    local Sh = ns.Shared
+    check(Sh.PadCVar("GamePadEmulateShift"), "a gamepad CVar counts")
+    check(Sh.PadCVar("gamepadstancebaroverride"), "in any case")
+    check(not Sh.PadCVar("GamePadTurnWithCamera"), "autorun's turn: a camera CVar")
+    check(not Sh.PadCVar("GamePadCameraYawSpeed"), "the zoom's: a camera CVar")
+    check(not Sh.PadCVar("test_cameraDynamicPitch"), "the pitch: not the pad's")
+    check(not Sh.PadCVar("Sound_MasterVolume"), "any other: not the pad's")
+    check(Sh.PadCVar(nil), "no name: counts")
+    local applies, real = 0, Touch.Apply
+    Touch.Apply = function(...) applies = applies + 1; return real(...) end
+    local function Cvar(name)
+        for _, f in ipairs(frames) do
+            if f.events and f.events.CVAR_UPDATE and f.scripts.OnEvent then f.scripts.OnEvent(f, "CVAR_UPDATE", name, "1") end
+        end
+    end
+    Cvar("GamePadTurnWithCamera")
+    Cvar("CameraKeepCharacterCentered")
+    eq(applies, 0, "camera CVars: nothing bound again")
+    Cvar("GamePadEmulateShift")
+    eq(applies, 1, "a gamepad CVar: bound again")
+    Touch.Apply = real
+end
+
 io.write(("%d checks, %d failures\n"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

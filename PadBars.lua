@@ -447,7 +447,8 @@ loot:SetScript("OnEvent", function(_, event)
 end)
 for _, event in ipairs({ "LOOT_READY", "LOOT_OPENED", "LOOT_CLOSED" }) do pcall(loot.RegisterEvent, loot, event) end
 
-owner:SetScript("OnEvent", function(_, event)
+owner:SetScript("OnEvent", function(_, event, name)
+    if event == "CVAR_UPDATE" and ns.Shared.PadCVar and not ns.Shared.PadCVar(name) then return end
     if event == "UPDATE_BONUS_ACTIONBAR" or event == "UPDATE_SHAPESHIFT_FORM" or event == "PLAYER_ENTERING_WORLD" then
         if Learn() then
             if Combat() then pending = true else Soon() end
