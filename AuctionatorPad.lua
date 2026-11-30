@@ -8,10 +8,18 @@
 --   left/right on Price: a step up or down (a tenth of its first figure: 45s by 1s, 12g by 1g);
 --             on Quantity: one more or less (1 to the most it can post)
 --   L2 / R2   the price lists: Current, History, Yours
---   B         closes the auction house
+--   B         closes the auction house: the press passes on to the game's own B (the auction
+--             house closed from addon code runs Blizzard's pad hand-back tainted: the pad
+--             stuck until /reload, 2026-11-30)
 local _, ns = ...
 local AP = {}
 ns.AuctionatorPad = AP
+
+-- B passes on to the game: on the page itself (no typing, no row being edited, no menu,
+-- dialog or popup of the ring's own to go back from first)
+function AP.GameCloses(button, kind, typing, editing)
+    return button == "PAD2" and kind == "page" and not typing and not editing
+end
 
 ---------------------------------------------------------------------------
 -- Pure: the price's step and the quantity's range (tests/AuctionatorPad.lua)
@@ -158,9 +166,13 @@ local function Attach(sell)
             return true
         end,
         hasGroups = function() return #Shown() >= 2 end,
-        close = function()
-            if C_AuctionHouse and C_AuctionHouse.CloseAuctionHouse then C_AuctionHouse.CloseAuctionHouse() end
+        -- (B on the page: the game's own, never ours)
+        busy = function(button)
+            if not (button and pad) then return false end
+            local _, kind = pad:Scope()
+            return AP.GameCloses(button, kind, pad:TypingBox(), pad.editing)
         end,
+        close = function() end,
         first = function() return FirstItem(sell) end,
         footer = { sell, "BOTTOMLEFT", 8, 6 },
         words = { PADTRIGGERS = "Prices" },

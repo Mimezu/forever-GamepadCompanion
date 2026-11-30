@@ -103,8 +103,22 @@ opts.groups(1)
 eq(c.YourHistoryTab.clicks, 1, "R2 again: Yours")
 opts.groups(1)
 eq(c.CurrentPricesTab.clicks, 1, "and round to Current")
+-- B on the page: the game's own B closes the auction house (never closed from our code)
+local kind, typing = "page", nil
+function handle:Scope() return {}, kind end
+function handle:TypingBox() return typing end
+eq(opts.busy("PAD2"), true, "B on the page: passed on to the game")
+eq(opts.busy("PAD1"), false, "A: ours")
+eq(opts.busy(nil), false, "the poll (no button): not busy")
+kind = "menu"
+eq(opts.busy("PAD2"), false, "B in a menu: the ring closes the menu")
+kind, typing = "page", {}
+eq(opts.busy("PAD2"), false, "B while typing: the box lets go")
+typing, handle.editing = nil, true
+eq(opts.busy("PAD2"), false, "B while a row is edited: the edit ends")
+handle.editing = nil
 opts.close()
-eq(closed, true, "B at the top closes the auction house")
+eq(closed, false, "never closed from our code")
 
 io.write(("AuctionatorPad: %d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

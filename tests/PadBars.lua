@@ -275,22 +275,22 @@ eq(PB.ZoomStep(0.1, 1), 0, "the dead zone")
 check(PB.ZoomStep(1, 1) < 0, "stick up: closer")
 check(PB.ZoomStep(-1, 1) > 0, "stick down: farther")
 eq(PB.ZoomStep(1, 0.5), -PB.ZOOM_RATE * 0.5, "full tilt: the rate")
-GamepadCompanionDB = {}
+GamepadCompanionDB = nil   -- (Profiles leaves it nil)
 local sets = {}
 C_CVar.SetCVar = function(k, v) cvars[k] = v; sets[#sets + 1] = k end
 cvars.GamePadCameraYawSpeed, cvars.GamePadCameraPitchSpeed = "1.5", "0.9"
 PB.Still(true)
 eq(cvars.GamePadCameraYawSpeed, "0", "held: turn stilled")
 eq(cvars.GamePadCameraPitchSpeed, "0", "and pitch")
-eq(GamepadCompanionDB.padZoom.GamePadCameraYawSpeed, "1.5", "kept")
+eq(GamepadCompanionCharDB.padZoom.GamePadCameraYawSpeed, "1.5", "kept")
 PB.Still(true)
-eq(GamepadCompanionDB.padZoom.GamePadCameraYawSpeed, "1.5", "kept once (not the 0)")
+eq(GamepadCompanionCharDB.padZoom.GamePadCameraYawSpeed, "1.5", "kept once (not the 0)")
 PB.Still(false)
 eq(cvars.GamePadCameraYawSpeed, "1.5", "released: back")
 eq(cvars.GamePadCameraPitchSpeed, "0.9", "both")
-eq(GamepadCompanionDB.padZoom, nil, "nothing kept")
+eq(GamepadCompanionCharDB.padZoom, nil, "nothing kept")
 -- a login after a crash mid-zoom
-GamepadCompanionDB.padZoom = { GamePadCameraPitchSpeed = "0.9" }
+GamepadCompanionCharDB.padZoom = { GamePadCameraPitchSpeed = "0.9" }
 cvars.GamePadCameraPitchSpeed = "0"
 owner.OnEvent(owner, "PLAYER_ENTERING_WORLD")
 eq(cvars.GamePadCameraPitchSpeed, "0.9", "a login puts it back")

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.90.4 (2026-11-30)
+
+- Auction House pad: Circle on the Selling page now goes to the game's own Circle, which closes the auction house. Closing it from addon code made Blizzard's pad hand-back run tainted, and the pad stayed stuck until /reload (2026-11-30, 01:10)
+- Without gamepad mode: L1 + R1 zoom now stills the camera's turn as meant. The kept camera speeds lived in a table that is nil for you, so the stick turned the camera while zooming; they now live in the character's settings
+
 ## 0.90.3 (2026-11-29)
 
 - Choose: the category list fits its column again. With Chat and Gamepad added, Typed macro ran out of the window; the rows now tighten when there are many
