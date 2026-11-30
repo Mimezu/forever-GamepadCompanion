@@ -1,6 +1,7 @@
--- HelperLink: encode / decode, checksum, event queue, strip layout, fixture shared with the helper.
+-- HelperLink: the compact line (encode / decode, the rows' own coders, the event queue, the line
+-- on screen, 1 px cells from the bottom-left corner), the fixtures shared with WoW Helper.
 -- lua5.1 tests/HelperLink.lua <addon folder> [--write]
---   --write regenerates tests/fixtures/helperlink-vectors.txt (helper/gpc_helper.py --selftest reads it)
+--   --write regenerates tests/fixtures/helperlink-compact-vectors.txt (WoW Helper's cargo test compact reads it)
 local root = arg[1] or "."
 local write = arg[2] == "--write"
 
@@ -59,75 +60,6 @@ local function rand(n)   -- 0 .. n-1
     return math.floor(seed / 65536) % n
 end
 local function randTrigger() return { mode = rand(8), start = rand(16), finish = rand(16), force = rand(16) } end
-local function randState() return { seq = rand(16), left = randTrigger(), right = randTrigger(), event = rand(256), gain = rand(8) } end
-
--- Encode / decode round trips ----------------------------------------------------------
-local vectors = {}
-for i = 1, 2000 do
-    local s = randState()
-    local cells = K.Encode(s)
-    assert(#cells == 18, "18 cells")
-    for _, c in ipairs(cells) do for k = 1, 3 do assert(c[k] == 0 or c[k] == 1, "binary") end end
-    eq(K.Decode(cells), s)
-    if i <= 64 then vectors[#vectors + 1] = { s, cells } end
-end
--- edge values: all zero, all max
-local zero = { seq = 0, left = { mode = 0, start = 0, finish = 0, force = 0 }, right = { mode = 0, start = 0, finish = 0, force = 0 }, event = 0, gain = 0 }
-local maxed = { seq = 15, left = { mode = 7, start = 15, finish = 15, force = 15 }, right = { mode = 7, start = 15, finish = 15, force = 15 }, event = 255, gain = 7 }
-eq(K.Decode(K.Encode(zero)), zero); eq(K.Decode(K.Encode(maxed)), maxed)
-vectors[#vectors + 1] = { zero, K.Encode(zero) }
-vectors[#vectors + 1] = { maxed, K.Encode(maxed) }
--- markers and bit order: seq 1 sets cell 2's red; event 1 is bit 34 = cell 13 green (index 2+11+1)
-local one = K.Encode({ seq = 1 })
-assert(one[1][1] == 1 and one[1][2] == 0 and one[1][3] == 1 and one[2][2] == 1, "markers")
-assert(one[3][1] == 1 and one[3][2] == 0, "seq bit 0 is cell 0 red")
-local ev = K.Encode({ event = 1 })
-assert(ev[14][2] == 1, "event bit 0 = bit 34 = data cell 11 green")
--- out of range values clamp, seq wraps
-local clamped = K.Decode(K.Encode({ seq = 17, left = { mode = 9, start = -3, finish = 99, force = 7.6 }, event = 300, gain = 9 }))
-assert(clamped.seq == 1 and clamped.left.mode == 7 and clamped.left.start == 0 and clamped.left.finish == 15
-    and clamped.left.force == 8 and clamped.event == 255 and clamped.gain == 7, "clamped")
-
--- Checksum and malformed input rejection ---------------------------------------------------
-local rejected = 0
-seed = 999
-for _ = 1, 500 do
-    local cells = K.Encode(randState())
-    local c, k = 3 + rand(16), 1 + rand(3)
-    cells[c][k] = 1 - cells[c][k]          -- one flipped bit: always caught (it changes one group)
-    local s, why = K.Decode(cells)
-    assert(s == nil and why == "checksum", "single flip rejected")
-    rejected = rejected + 1
-end
-local bad = K.Encode(zero); bad[1] = { 0, 1, 0 }
-assert(select(2, K.Decode(bad)) == "marker", "marker")
-bad = K.Encode(zero); bad[5] = { 0.5, 0, 0 }
-assert(select(2, K.Decode(bad)) == "value", "value")
-assert(select(2, K.Decode({})) == "length", "length")
-
--- Fixture shared with the Python helper -----------------------------------------------------
-local function line(v)
-    local s, cells = v[1], v[2]
-    local digits = {}
-    for i, c in ipairs(cells) do digits[i] = tostring(c[1] * 4 + c[2] * 2 + c[3]) end
-    return string.format("%d %d %d %d %d %d %d %d %d %d %d : %s", s.seq,
-        s.left.mode, s.left.start, s.left.finish, s.left.force,
-        s.right.mode, s.right.start, s.right.finish, s.right.force, s.event, s.gain, table.concat(digits))
-end
-local path = root .. "/tests/fixtures/helperlink-vectors.txt"
-local text = { "# HelperLink vectors: seq lmode lstart lfinish lforce rmode rstart rfinish rforce event gain : 18 cells as r*4+g*2+b",
-    "# Written by: lua5.1 tests/HelperLink.lua . --write ; read by: helper/gpc_helper.py --selftest" }
-for _, v in ipairs(vectors) do text[#text + 1] = line(v) end
-text = table.concat(text, "\n") .. "\n"
-if write then
-    local f = assert(io.open(path, "wb")); f:write(text); f:close()
-    print("wrote " .. path)
-else
-    local f = io.open(path, "rb")
-    assert(f, "fixture missing: run with --write")
-    local old = f:read("*a"):gsub("\r\n", "\n"); f:close()   -- (git may check it out with CRLF)
-    assert(old == text, "fixture differs from this encoder: regenerate with --write and rerun the helper selftest")
-end
 
 -- Protocol v2: the helper's vectors (C:\games\WowHelper writes them) ----------------------------
 assert(K.Crc8({ 49, 50, 51, 52, 53, 54, 55, 56, 57 }) == 0xF4, "CRC-8 check value")
@@ -250,31 +182,41 @@ do
     assert(of("100% laughs.") == 60, "magic characters in a name")
 end
 
--- Live (v1 switch): switch, layout, queue -----------------------------------------------------
-K.SetV2(false)
-assert(not K.V2() and GamepadCompanionHapticsDB.link.v1 == true, "v1 switch")
+-- Live: switch, layout, queue -----------------------------------------------------------------
+-- (the line as drawn: its textures' colours back to levels 0-7, decoded)
+local function lineCells()
+    local cells = {}
+    for i, tex in ipairs(K.compactTextures) do
+        if not tex:IsShown() then break end
+        local col = tex.color
+        cells[i] = { math.floor(col[1] * 7 + 0.5), math.floor(col[2] * 7 + 0.5), math.floor(col[3] * 7 + 0.5) }
+    end
+    return cells
+end
+local function line() return assert(K.DecodeCompact(lineCells())) end
+-- (an event's id on screen: the sound, else the touch; 0 none)
+local function ev(s) return s.sound ~= 0 and s.sound or s.touch end
 local frameCount = 0
-local drawn          -- cells on screen
+local drawn          -- the line's main fields on screen
 local function render(elapsed)
     frameCount = frameCount + 1
     if K.frame.shown and K.frame.scripts.OnUpdate then K.frame.scripts.OnUpdate(K.frame, elapsed or 1 / 144) end
-    drawn = K.Decode(K.lastCells)
+    drawn = line().state
 end
-local realDraw = K.Draw
-K.Draw = function(cells) K.lastCells = cells; realDraw(cells) end
+local realDraw = K.DrawCompact
 
 assert(K.Play("thump") == false, "Play ignored while off")
 K.SetEnabled(true)
 assert(K.Enabled() and GamepadCompanionHapticsDB.link.on == true and GamepadCompanionHapticsDB.engine == true, "saved, others kept")
 assert(K.frame.shown, "shown while on")
--- pixel-exact size: 4 physical px at 1440p = 4 * 768 / 1440 units
-local unit = 4 * 768 / 1440
-assert(math.abs(K.frame.width - unit * 18) < 1e-9 and math.abs(K.frame.height - unit) < 1e-9, "strip size")
+-- pixel-exact size: 1 physical px at 1440p = 768 / 1440 units; room for the longest line
+local unit = 768 / 1440
+assert(math.abs(K.frame.width - unit * K.COMPACT_MAX) < 1e-9 and math.abs(K.frame.height - unit) < 1e-9, "strip size")
 assert(K.frame.points[1][1] == "BOTTOMLEFT" and K.frame.points[1][4] == 0 and K.frame.points[1][5] == 0, "bottom-left")
--- the cell textures got their colours: the first is magenta
-local tex1
-for _, f in ipairs(created) do if f.kind == "Texture" and f.parent == K.frame then tex1 = tex1 or f end end
+-- the cell textures got their colours: the first is magenta, the line 17 cells with no row
+local tex1 = K.compactTextures[1]
 assert(tex1.color[1] == 1 and tex1.color[2] == 0 and tex1.color[3] == 1, "marker drawn")
+assert(#lineCells() == 17 and not K.compactTextures[18]:IsShown(), "17 cells, the rest hidden")
 K.frame:SetScale(2); K.Layout()
 assert(math.abs(K.frame.height - unit / 2) < 1e-9, "effective scale")
 K.frame:SetScale(1); K.Layout()
@@ -286,11 +228,11 @@ end
 local runs, last, startSeq = {}, nil, K.state.seq
 for _ = 1, 200 do
     render(1 / 144)
-    if drawn.event ~= 0 then
+    if ev(drawn) ~= 0 then
         if last and last.seq == drawn.seq then
             runs[#runs].frames = runs[#runs].frames + 1
         else
-            runs[#runs + 1] = { seq = drawn.seq, event = drawn.event, gain = drawn.gain, frames = 1 }
+            runs[#runs + 1] = { seq = drawn.seq, event = ev(drawn), gain = drawn.gain, frames = 1 }
         end
     end
     last = drawn
@@ -302,26 +244,27 @@ for i, r in ipairs(runs) do
     assert(r.seq == (startSeq + i) % 16, "seq increments")
     assert(r.frames >= 3 and r.frames / 144 >= 0.05 - 1e-9, "shown long enough: " .. r.frames)
 end
-assert(drawn.event == 0 and drawn.seq == (startSeq + 5) % 16, "cleared after, seq kept")
+assert(ev(drawn) == 0 and drawn.seq == (startSeq + 5) % 16, "cleared after, seq kept")
 -- slow client (30 fps): still >= 3 frames
 assert(K.Play(K.CLIPS.crackle))
 local n = 0
-for _ = 1, 10 do render(1 / 30); if drawn.event == K.CLIPS.crackle then n = n + 1 end end
+for _ = 1, 10 do render(1 / 30); if ev(drawn) == K.CLIPS.crackle then n = n + 1 end end
 assert(n == 3, "3 frames at 30 fps: " .. n)
 -- triggers are continuous state, no event
 local seqBefore = K.state.seq
 K.SetTrigger("R2", "resist", 3, 0, 9)
 K.SetTrigger("left", K.MODES.weapon, 4, 8, 12)
 render(1 / 60)
-assert(drawn.seq == seqBefore and drawn.event == 0, "trigger change is no event")
+assert(drawn.seq == seqBefore and ev(drawn) == 0, "trigger change is no event")
 assert(drawn.right.mode == 1 and drawn.right.start == 3 and drawn.right.force == 9, "right trigger")
 assert(drawn.left.mode == 3 and drawn.left.finish == 8, "left trigger")
 -- unchanged: no redraw
 local redraws = 0
-K.Draw = function(cells) redraws = redraws + 1; K.lastCells = cells end
+K.DrawCompact = function(cells) redraws = redraws + 1; realDraw(cells) end
 K.SetTrigger("R2", "resist", 3, 0, 9)
 render(1 / 60); render(1 / 60)
 assert(redraws == 0, "no redraw when unchanged")
+K.DrawCompact = realDraw
 -- queue cap
 for _ = 1, 20 do K.Play(1) end
 assert(#K.queue == K.QUEUE_MAX, "queue capped")
@@ -334,15 +277,11 @@ local seen = {}
 for name, id in pairs(K.CLIPS) do assert(id >= 1 and id <= 127 and not seen[id], name); seen[id] = true end
 for name, id in pairs(K.SOUNDS) do assert(id >= 128 and id <= 255 and not seen[id], name); seen[id] = true end
 
--- Live v2 (the default): 34 cells, touch and sound apart, HD feels, the mic
-K.SetV2(true)
-assert(K.V2() and GamepadCompanionHapticsDB.link.v1 == nil, "v2 default")
-K.Draw = function(cells) K.lastCells = cells; realDraw(cells) end
+-- Live: touch and sound apart, HD feels, the mic (the line's main fields: v2's)
 K.SetEnabled(true)
-assert(math.abs(K.frame.width - unit * 34) < 1e-9, "v2 strip size")
 local function renderV2(elapsed)
     if K.frame.scripts.OnUpdate then K.frame.scripts.OnUpdate(K.frame, elapsed or 1 / 144) end
-    return assert(K.DecodeV2(K.lastCells))
+    return line().state
 end
 local d0 = renderV2()
 -- the id spaces never mix: a sound never through Play, a library sound (1000) as a sound
@@ -535,48 +474,6 @@ do
     assert(ts:find('%[22%] = { key = "pick"') and ts:find('%[23%] = { key = "kick"'), "TriggerStack's presets 22 pick, 23 kick")
 end
 
--- One line (Lab › Strip, full-feel plan 4b): main 34, the light row from 34 (padded to 23,
--- yellow first), the trigger row from 57: 76 cells; only when WoW Helper says it reads it
-do
-    K.SetEnabled(true)
-    assert(K.Strip() == "stacked" and not K.OneLine(), "stacked by default")
-    K.Layout()
-    local unit = K.frame.height
-    local lt, tt = K.lightTextures, K.trigTextures
-    assert(lt[1].points[1][4] == 0 and lt[1].points[1][5] == unit and tt[1].points[1][5] == 2 * unit, "stacked: rows above")
-    K.SetStrip("oneline")
-    assert(GamepadCompanionHapticsDB.link.strip == "oneline", "saved")
-    assert(not K.OneLine() and lt[1].points[1][5] == unit, "WoW Helper hasn't said it reads one line: stacked")
-    WowHelperData = { stripOneLine = true }
-    K.MarkDirty()
-    K.Step(0)
-    assert(K.OneLine(), "one line")
-    local function x(tex) return tex.points[1][4] end
-    assert(math.abs(x(lt[1]) - 34 * unit) < 1e-6 and lt[1].points[1][5] == 0, "the light row from cell 34")
-    assert(math.abs(x(tt[1]) - 57 * unit) < 1e-6 and tt[1].points[1][5] == 0, "the trigger row from cell 57")
-    assert(math.abs(K.frame.width - 76 * unit) < 1e-6, "76 cells")
-    K.DrawLight(K.EncodeLight({ version = 0, hold = 3 }))
-    assert(lt[1].color[1] == 1 and lt[1].color[2] == 1 and lt[1].color[3] == 0, "yellow marker first")
-    for i = 18, 23 do
-        local c = lt[i].color
-        assert(lt[i]:IsShown() and c[1] == 0 and c[2] == 0 and c[3] == 0, "padded to 23 with black: " .. i)
-    end
-    K.DrawLight(nil)
-    assert(not lt[1]:IsShown() and not lt[20]:IsShown(), "no light row: hidden")
-    -- (WoW Helper says no more: back to stacked at the next draw)
-    WowHelperData.stripOneLine = false
-    K.MarkDirty()
-    K.Step(0)
-    assert(not K.OneLine() and lt[1].points[1][5] == unit, "stacked again")
-    K.DrawLight(K.EncodeLight({ version = 0, hold = 3 }))
-    assert(not lt[18]:IsShown(), "stacked: no padding")
-    K.SetStrip("stacked")
-    assert(GamepadCompanionHapticsDB.link.strip == nil, "Stacked: nothing saved")
-    WowHelperData = nil
-    K.SetEnabled(false)
-    print("PASS: one-line strip: 34 + 23 + 19 = 76 cells, only when WoW Helper reads it")
-end
-
 -- HD off on light row bit 3 (WoW Helper's HD-RELEASE.md): in the CRC, both versions; a row
 -- drawn even without lights while HD is off
 do
@@ -602,20 +499,24 @@ do
     print("PASS: HD off on the light row's bit 3")
 end
 
--- 0.59.4: the old strip saved by Lab's former "HD" switch comes back to the wide one, once
+-- The strip's old choices (Lab's Strip and Cell size, the v1 strip) are gone: their saved values
+-- cleared at load, the link's switch kept; the line as ever, 1 px cells
 do
     local saved = GamepadCompanionHapticsDB
-    GamepadCompanionHapticsDB = { link = { on = true, v1 = true } }
-    assert(K.V2() == true, "v1 saved by the old switch: the wide strip again")
-    K.SetV2(false)
-    assert(K.V2() == false, "after that, the strip version is kept (tests, the debug path)")
+    GamepadCompanionHapticsDB = { link = { on = true, strip = "stacked", cell = 4, v1 = true, v1Cleared = true } }
+    K.frame.scripts.OnEvent(K.frame, "ADDON_LOADED", "GamepadCompanion")
+    local l = GamepadCompanionHapticsDB.link
+    assert(l.on == true and l.strip == nil and l.cell == nil and l.v1 == nil and l.v1Cleared == nil, "old strip settings cleared, the switch kept")
+    assert(K.frame.shown and math.abs(K.frame.height - 768 / 1440) < 1e-9, "the line, 1 px cells")
+    assert(#lineCells() == 17 and lineCells()[2][1] == 7 and lineCells()[2][2] == 7, "the compact line (yellow second)")
+    K.SetEnabled(false)
     GamepadCompanionHapticsDB = saved
-    print("PASS: the old HD switch's v1 cleared once")
+    print("PASS: the old strip settings (layout, cell size, v1) cleared at load")
 end
 
 -- The spell row (WoW Helper's reader, same contract): 13 cells, blue first, 36 bits LE: seq 0-3,
--- phase 4-5, spell id 6-25, spare 26-27, CRC-8 (0x07, init 0) over bits 0-27 at 28-35; three rows
--- up (stacked) or from cell 76 (one line: 89 cells); drawn only while WowHelperData.spellRow
+-- phase 4-5, spell id 6-25, spare 26-27, CRC-8 (0x07, init 0) over bits 0-27 at 28-35; in the line
+-- only while WowHelperData.spellRow
 do
     -- (an independent CRC: the 28 bits as bytes, LSB first, the last padded with zeros)
     local function bxor(a, b)
@@ -677,21 +578,17 @@ do
     -- (past 20 bits: phase only)
     assert(K.DecodeSpellRow(K.EncodeSpellRow({ seq = 1, phase = 2, id = 1311676 })).id == 0, "an id past 20 bits: 0")
 
-    -- the strip: gated, stacked three rows up, one line from cell 76
+    -- the line: gated on spellRow, with its cue
     local t = 100
     GetTime = function() return t end
     K.SetEnabled(true)
-    K.Layout()
-    local unit = K.frame.height
-    local st = K.spellTextures
-    assert(#st == 13 and st[1].points[1][5] == 3 * unit and st[1].points[1][4] == 0, "stacked: three rows up")
     K.MarkDirty()
     K.Step(0)
-    assert(not st[1]:IsShown(), "WoW Helper hasn't said it reads it: no row")
+    assert(line().spell == nil, "WoW Helper hasn't said it reads it: no row")
     WowHelperData = { spellRow = true }
     K.MarkDirty()
     K.Step(0)
-    assert(st[1]:IsShown() and st[1].color[3] == 1, "spellRow: drawn, blue first")
+    assert(line().spell, "spellRow: in the line")
     -- (a spell event with a cue in the same frame: on screen with that cue)
     while #K.queue > 0 do K.Step(1) end
     for _ = 1, 10 do K.Step(1) end
@@ -701,8 +598,8 @@ do
     assert(K.queue[#K.queue].spell == ev, "the spell event goes with the cue of its frame")
     t = t + 0.02
     K.Step(0.02)
-    local d = K.DecodeSpellRow((function() local c = {} for i = 1, 13 do c[i] = st[i].color end return c end)())
-    assert(d and d.phase == 1 and d.id == 133 and d.seq == ev.seq, "drawn with its cue")
+    local d = line()
+    assert(d.spell.phase == 1 and d.spell.id == 133 and d.spell.seq == ev.seq and d.state.moment == 72, "drawn with its cue")
     -- (the event first, the cue after, same frame: still together)
     for _ = 1, 10 do t = t + 0.1; K.Step(0.1) end
     local ev2 = K.SpellEvent(K.SPELL_RELEASED, 133)
@@ -713,30 +610,21 @@ do
     t = t + 0.02
     K.Step(0.02)
     assert(K.spell == ev3 and ev3.seq == (ev2.seq + 1) % 16, "on its own, seq + 1")
-    -- one line: from cell 76, 89 cells; the trigger row's place black while it has none
-    K.SetStrip("oneline")
-    WowHelperData.stripOneLine = true
-    K.MarkDirty()
-    K.Step(0)
-    assert(K.OneLine() and math.abs(st[1].points[1][4] - 76 * unit) < 1e-6 and st[1].points[1][5] == 0, "one line: from cell 76")
-    assert(math.abs(K.frame.width - 89 * unit) < 1e-6, "89 cells")
-    local tt = K.trigTextures
-    assert(tt[1]:IsShown() and tt[1].color[1] == 0 and tt[1].color[2] == 0 and tt[1].color[3] == 0, "no trigger row: black there")
-    -- (WoW Helper drops it: no row, 76 cells)
+    assert(line().spell.seq == ev3.seq and line().spell.phase == 3, "in the line")
+    -- (WoW Helper drops it: no row)
     WowHelperData.spellRow = nil
     K.MarkDirty()
     K.Step(0)
-    assert(not st[1]:IsShown() and math.abs(K.frame.width - 76 * unit) < 1e-6 and not tt[1]:IsShown(), "no spell row: 76, as before")
-    K.SetStrip("stacked")
+    assert(line().spell == nil, "no spell row")
     WowHelperData = nil
     K.SetEnabled(false)
     GetTime = nil
-    print("PASS: spell row: 13 cells, CRC, round trips, stacked and one line (89), gated on spellRow, with its cue")
+    print("PASS: spell row: 13 cells, CRC, round trips, in the line, gated on spellRow, with its cue")
 end
 
 -- The map row (WoW Helper's node compass, same contract): 28 cells, white first; WoW Helper's
--- vectors (tests/fixtures/helperlink-map-vectors.txt, written by its protocol2.rs); four rows up
--- (stacked) or from cell 89 (one line: 117 cells); drawn only while WowHelperData.mapRow is 2
+-- vectors (tests/fixtures/helperlink-map-vectors.txt, written by its protocol2.rs); in the line
+-- only while WowHelperData.mapRow is 2
 local mapcount = 0
 do
     for row in io.lines(root .. "/tests/fixtures/helperlink-map-vectors.txt") do
@@ -773,53 +661,37 @@ do
     assert(select(2, K.DecodeMapRow(sp)) == "marker", "a spell row is not a map row")
 
     K.SetEnabled(true)
-    K.Layout()
-    local unit = K.frame.height
-    local mt = K.mapTextures
     local m = { facing = 256, x = 1800, y = 120, radius = 70, yards = 467, rotates = false, tracking = 1 }
     K.SetMap(m)
     K.MarkDirty()
     K.Step(0)
-    assert(#mt == 28 and not mt[1]:IsShown(), "WoW Helper hasn't said it reads it: no row")
+    local function drawn() return line().map end
+    assert(drawn() == nil, "WoW Helper hasn't said it reads it: no row")
     WowHelperData = { mapRow = true }
     K.MarkDirty()
     K.Step(0)
-    assert(not mt[1]:IsShown(), "an older WoW Helper (version 0 rows): no row")
+    assert(drawn() == nil, "an older WoW Helper (version 0 rows): no row")
     WowHelperData = { mapRow = 2 }
     K.MarkDirty()
     K.Step(0)
-    assert(mt[1]:IsShown() and mt[1].color[1] == 1 and mt[1].color[2] == 1 and mt[1].color[3] == 1, "mapRow: drawn, white first")
-    assert(mt[1].points[1][5] == 4 * unit and mt[1].points[1][4] == 0, "stacked: four rows up")
-    local function drawn() local c = {} for i = 1, 28 do c[i] = mt[i].color end return K.DecodeMapRow(c) end
-    assert(drawn().facing == 256 and drawn().x == 1800, "drawn as set")
+    assert(drawn() and drawn().facing == 256 and drawn().x == 1800, "mapRow: in the line, as set")
     K.SetMap({ facing = 300, x = 1800, y = 120, radius = 70, yards = 467, rotates = false, tracking = 1 })
     K.Step(0)
     assert(drawn().facing == 300 and drawn().camera == nil, "a turn redraws")
     K.SetMap({ facing = 300, x = 1800, y = 120, radius = 70, yards = 467, rotates = false, tracking = 1, camera = 40 })
     K.Step(0)
     assert(drawn().camera == 40, "the camera")
-    -- one line: from cell 89, 113 cells; the trigger and spell rows' places black while they have none
-    K.SetStrip("oneline")
-    WowHelperData.stripOneLine = true
-    K.MarkDirty()
-    K.Step(0)
-    assert(math.abs(mt[1].points[1][4] - 89 * unit) < 1e-6 and mt[1].points[1][5] == 0, "one line: from cell 89")
-    assert(math.abs(K.frame.width - 117 * unit) < 1e-6, "117 cells")
-    local st, tt = K.spellTextures, K.trigTextures
-    assert(st[1]:IsShown() and st[1].color[3] == 0 and tt[1]:IsShown() and tt[1].color[1] == 0, "spell and trigger places black")
-    -- no map (tracking off): the line as before
+    -- no map (tracking off): no row
     K.SetMap(nil)
     K.Step(0)
-    assert(not mt[1]:IsShown() and math.abs(K.frame.width - 76 * unit) < 1e-6 and not st[1]:IsShown(), "no map row: 76")
-    K.SetStrip("stacked")
+    assert(drawn() == nil, "no map row")
     WowHelperData = nil
     K.SetEnabled(false)
-    print("PASS: map row: 28 cells, " .. mapcount .. " vectors, flips rejected, stacked and one line (117), gated on mapRow 2")
+    print("PASS: map row: 28 cells, " .. mapcount .. " vectors, flips rejected, in the line, gated on mapRow 2")
 end
 
 -- The node row (NodeSense.lua): 54 cells, cyan first, six named dots at most; every bit flip
--- rejected; drawn six rows up (one line: from cell 117, 171 cells) only with the map row and
--- WowHelperData.nodeRow = 1
+-- rejected; in the line only with the map row and WowHelperData.nodeRow = 1
 do
     local nodes = { { dx = -127, dy = 127, kind = 6, wanted = true, gatherable = true },
         { dx = 0, dy = 0, kind = 32, wanted = false, gatherable = true },
@@ -847,33 +719,23 @@ do
     assert(select(2, K.DecodeNodeRow(K.EncodeMapRow({}))) ~= nil, "a map row is not a node row")
 
     K.SetEnabled(true)
-    K.Layout()
-    local unit = K.frame.height
-    local nt = K.nodeTextures
+    local function drawn() return line().node end
     K.SetMap({ facing = 0, x = 1800, y = 120, radius = 70, yards = 467, rotates = false, tracking = 1 })
     K.SetNodes(nodes)
     WowHelperData = { mapRow = 2 }
     K.MarkDirty(); K.Step(0)
-    assert(#nt == 54 and not nt[1]:IsShown(), "WoW Helper hasn't said it reads it: no node row")
+    assert(drawn() == nil, "WoW Helper hasn't said it reads it: no node row")
     WowHelperData = { mapRow = 2, nodeRow = 1 }
     K.MarkDirty(); K.Step(0)
-    assert(nt[1]:IsShown() and nt[1].color[1] == 0 and nt[1].color[2] == 1, "nodeRow 1: drawn, cyan first")
-    assert(nt[1].points[1][5] == 6 * unit and nt[1].points[1][4] == 0, "stacked: six rows up")
-    local function drawn() local c = {} for i = 1, 54 do c[i] = nt[i].color end return K.DecodeNodeRow(c) end
-    assert(drawn()[1].kind == 6 and drawn()[3].gatherable == false, "drawn as set")
+    assert(drawn() and drawn()[1].kind == 6 and drawn()[3].gatherable == false, "nodeRow 1: in the line, as set")
     K.SetNodes({ { dx = 5, dy = 5, kind = 4 } })
     K.Step(0)
     assert(#drawn() == 1 and drawn()[1].kind == 4, "changed: redrawn")
-    K.SetStrip("oneline")
-    WowHelperData.stripOneLine = true
-    K.MarkDirty(); K.Step(0)
-    assert(math.abs(nt[1].points[1][4] - 117 * unit) < 1e-6 and nt[1].points[1][5] == 0, "one line: from cell 117")
-    assert(math.abs(K.frame.width - 171 * unit) < 1e-6, "171 cells")
     K.SetMap(nil)
     K.Step(0)
-    assert(not nt[1]:IsShown(), "no map row: no node row")
+    assert(drawn() == nil, "no map row: no node row")
     K.SetNodes(nil)
-    K.SetStrip("stacked")
+
 
     -- version 2 (WowHelperData.nodeRow = 2): each kind's choice, drawn with no dots too
     local p = { mode = { [0] = 2, [5] = 1 }, gatherable = { [9] = false } }
@@ -895,7 +757,7 @@ do
     K.SetMap({ facing = 3, x = 1800, y = 120, radius = 70, yards = 467, rotates = false, tracking = 1 })
     K.Step(0)
     local d2 = drawn()
-    assert(nt[1]:IsShown() and d2 and #d2 == 0 and d2.prefs.mode[5] == 1 and d2.prefs.mode[0] == 2, "nodeRow 2: drawn with no dots, the choices")
+    assert(d2 and #d2 == 0 and d2.prefs.mode[5] == 1 and d2.prefs.mode[0] == 2, "nodeRow 2: drawn with no dots, the choices")
     chosen = { mode = {}, gatherable = {} }
     K.SetMap({ facing = 3, x = 1800, y = 120, radius = 70, yards = 467, rotates = false, tracking = 1 })
     K.Step(0)
@@ -905,71 +767,58 @@ do
     ns.NodeSense = nil
     WowHelperData = nil
     K.SetEnabled(false)
-    print("PASS: node row: 54 cells, flips rejected, six rows up and from cell 117, gated on nodeRow 1 and the map row")
+    print("PASS: node row: 54 cells, flips rejected, in the line, gated on nodeRow 1 and the map row")
 end
 
--- Ultrawide: the strip in physical pixels at any width, height, UI scale and cell size. The
--- frame's units turned back into pixels (units * effective scale * height / 768) must be whole
--- cells from the bottom-left corner; the width never enters. The map row's centre past 4095
--- (5120 px wide) rides on bits 70-71.
+-- Ultrawide: the line in physical pixels at any width, height and UI scale. The frame's units
+-- turned back into pixels (units * effective scale * height / 768) must be whole 1 px cells from
+-- the bottom-left corner; the width never enters. The map row's centre past 4095 (5120 px wide)
+-- rides on bits 70-71.
 local uwcount = 0
 do
-    local mains = {}
-    for _, f in ipairs(created) do
-        if f.kind == "Texture" and f.parent == K.frame and #mains < K.CELLS_V2 then mains[#mains + 1] = f end
-    end
-    assert(#mains == K.CELLS_V2, "main textures")
-    local db = GamepadCompanionHapticsDB.link
-    local keepCell = db.cell
+    local ct = K.compactTextures
+    assert(#ct == K.COMPACT_MAX, "the line's textures")
     for _, wh in ipairs({ { 3440, 1440 }, { 2560, 1080 }, { 5120, 1440 }, { 1920, 1080 }, { 3840, 2160 } }) do
         physW, physH = wh[1], wh[2]
         for _, eff in ipairs({ 0.64, 0.9, 1, 1.15 }) do
             K.frame:SetScale(eff)
-            for cell = 1, 8 do
-                K.SetCellSize(cell)
-                local px = eff * physH / 768   -- frame units -> physical pixels
-                local function whole(v, want, what)
-                    assert(math.abs(v * px - want) < 1e-3, what .. ": " .. v * px .. " px, want " .. want
-                        .. " (" .. physW .. "x" .. physH .. " scale " .. eff .. " cell " .. cell .. ")")
-                end
-                assert(K.frame.points[1][1] == "BOTTOMLEFT" and K.frame.points[1][4] == 0 and K.frame.points[1][5] == 0, "bottom-left")
-                whole(K.frame.height, cell, "strip height")
-                whole(K.frame.width, K.CELLS_V2 * cell, "strip width")
-                for i, tex in ipairs(mains) do
-                    whole(tex.width, cell, "cell size")
-                    whole(tex.points[1][4], (i - 1) * cell, "cell " .. i .. " x")
-                end
-                for r, row in ipairs({ K.lightTextures, K.trigTextures, K.spellTextures, K.mapTextures }) do
-                    whole(row[1].points[1][5], r * cell, "stacked row " .. r)
-                end
-                uwcount = uwcount + 1
+            K.Layout()
+            local px = eff * physH / 768   -- frame units -> physical pixels
+            local function whole(v, want, what)
+                assert(math.abs(v * px - want) < 1e-3, what .. ": " .. v * px .. " px, want " .. want
+                    .. " (" .. physW .. "x" .. physH .. " scale " .. eff .. ")")
             end
+            assert(K.frame.points[1][1] == "BOTTOMLEFT" and K.frame.points[1][4] == 0 and K.frame.points[1][5] == 0, "bottom-left")
+            whole(K.frame.height, 1, "strip height")
+            whole(K.frame.width, K.COMPACT_MAX, "strip width")
+            for i, tex in ipairs(ct) do
+                whole(tex.width, 1, "cell width")
+                whole(tex.height, 1, "cell height")
+                whole(tex.points[1][4], i - 1, "cell " .. i .. " x")
+                assert(tex.points[1][5] == 0, "one line: cell " .. i)
+            end
+            uwcount = uwcount + 1
         end
     end
-    -- one line with the map row at the default cell: 117 cells, inside WoW Helper's 480 px box
-    WowHelperData = { stripOneLine = true, spellRow = true, mapRow = 2 }
-    K.SetStrip("oneline")
-    K.SetMap({ facing = 1, x = 4990, y = 140, radius = 131, yards = 467, rotates = false, tracking = 1 })
-    physW, physH = 5120, 1440
-    K.frame:SetScale(1)
-    db.cell = nil
-    K.Layout()
-    assert(math.abs(K.frame.width * physH / 768 - 117 * K.CELL) < 1e-3 and 117 * K.CELL <= 480, "one line in the box")
     -- the minimap's centre on a 5120 px wide screen
     for _, xy in ipairs({ { 4990, 140 }, { 4096, 4096 }, { 8191, 8191 }, { 4095, 1439 } }) do
         local d = assert(K.DecodeMapRow(K.EncodeMapRow({ x = xy[1], y = xy[2], radius = 131, yards = 467, tracking = 1 })))
         assert(d.x == xy[1] and d.y == xy[2], "map row x/y " .. xy[1] .. "," .. xy[2])
     end
     assert(K.DecodeMapRow(K.EncodeMapRow({ x = 9000, y = 140 })).x == 8191, "x clamps at 8191")
-    assert(K.map.x == 4990, "kept")
+    -- and in the line
+    WowHelperData = { spellRow = true, mapRow = 2 }
+    K.SetEnabled(true)
+    K.SetMap({ facing = 1, x = 4990, y = 140, radius = 131, yards = 467, rotates = false, tracking = 1 })
+    K.Step(0)
+    assert(K.map.x == 4990 and line().map.x == 4990, "kept, in the line")
     K.SetMap(nil)
-    K.SetStrip("stacked")
+    K.SetEnabled(false)
     WowHelperData = nil
-    db.cell = keepCell
     physW, physH = 2560, 1440
     K.frame:SetScale(1)
     K.Layout()
-    print("PASS: ultrawide: " .. uwcount .. " screen x scale x cell layouts pixel-exact; map row x past 4095")
+    print("PASS: ultrawide: " .. uwcount .. " screen x scale layouts pixel-exact, 1 px cells; map row x past 4095")
 end
 
 K.SetEnabled(false)
@@ -990,34 +839,29 @@ do
     GamepadCompanionHapticsDB, WowHelperData = saved, data
 end
 
--- The hold cells: n 0-9 in two colours, drawn only while the link is on and WoW Helper reads them
+-- The hold value: n 0-10 in the line's header, only while the link is on and WoW Helper reads it
 do
-    local function near(x, want) return math.abs(x - want / 255) < 1e-9 end
-    for n = 0, 9 do
-        local c = K.HoldCells(n)
-        assert(near(c[1][1], 16 * n) and near(c[1][2], 255 - 16 * n) and near(c[1][3], 90), "cell A for " .. n)
-        assert(near(c[2][1], 255 - 16 * n) and near(c[2][2], 16 * n) and near(c[2][3], 165), "cell B for " .. n)
-    end
     local data, db = WowHelperData, GamepadCompanionHapticsDB
     WowHelperData = {}
     assert(not K.HoldCellsOn(), "no WoW Helper reading them: off")
     K.Hold(2)
     assert(K.hold == 2, "the hold kept")
-    for _, tex in ipairs(K.holdTextures) do assert(not tex:IsShown(), "off: not drawn") end
-    WowHelperData = { holdCells = 1 }
+    assert(not K.frame.shown, "the link off: no line")
     K.SetEnabled(true)
+    assert(line().hold == 0, "WoW Helper not reading it: 0 in the line")
+    WowHelperData = { holdCells = 1 }
     assert(K.HoldCellsOn(), "the link on, WoW Helper reading them: on")
     K.Hold(3)
-    for _, tex in ipairs(K.holdTextures) do assert(tex:IsShown(), "on: drawn at once") end
+    assert(line().hold == 3, "on: drawn at once")
     -- (a tap: n stays on screen 2 rendered frames before 0; the frame Hold came in counts once)
     K.Hold(0)
-    assert(K.hold == 3, "let go in the same frame: n still drawn")
+    assert(K.hold == 3 and line().hold == 3, "let go in the same frame: n still drawn")
     K.HoldTick()
     assert(K.hold == 3, "1 frame: still")
     K.HoldTick()
     assert(K.hold == 3, "2 frames: still")
     K.HoldTick()
-    assert(K.hold == 0, "then 0")
+    assert(K.hold == 0 and line().hold == 0, "then 0")
     K.HoldTick()
     assert(K.hold == 0, "and stays")
     -- (held long: 0 at once)
@@ -1038,10 +882,7 @@ do
     WowHelperData = { holdCells = 1, talk = 1 }
     assert(K.TalkOn(), "WoW Helper takes Talk")
     K.Hold(10)
-    assert(K.hold == 10, "Talk drawn")
-    local c = K.HoldCells(10)
-    assert(near(c[1][1], 160) and near(c[1][2], 95) and near(c[1][3], 90), "cell A for Talk")
-    assert(near(c[2][1], 95) and near(c[2][2], 160) and near(c[2][3], 165), "cell B for Talk")
+    assert(K.hold == 10 and line().hold == 10, "Talk drawn")
     for _ = 1, 5 do K.HoldTick() end
     K.Hold(0)
     assert(K.hold == 0, "let go")
@@ -1408,36 +1249,19 @@ do
     keptFixture("helperlink-compact-first-vectors.txt", 8, 130)
     keptFixture("helperlink-compact-goblin-vectors.txt", 9, 260)
 
-    -- live: Lab › Strip "Compact", only once WoW Helper says it reads it; one line of 55 cells at
-    -- most, levels drawn as level / 7, every other texture hidden; the hold and the check pixel
-    -- ride in it, redrawn at once; back to the rows when it is turned off
+    -- live: always the compact line; one line of 68 cells at most, levels drawn as level / 7; the
+    -- hold and the check pixel ride in it, redrawn at once
     local data = WowHelperData
+    WowHelperData = { lightRow = 1, spellRow = true, holdCells = 1, minimapCheck = 1 }
     K.SetEnabled(true)
-    K.SetStrip("compact")
-    assert(GamepadCompanionHapticsDB.link.strip == "compact" and K.Strip() == "compact", "saved")
-    assert(not K.CompactOn(), "WoW Helper hasn't said it reads it: not compact")
     K.MarkDirty(); K.Step(0)
-    assert(not K.compactTextures[1]:IsShown() and K.frame.width > 0, "the rows as before")
-    WowHelperData = { compactStrip = 1, lightRow = 1, spellRow = true, holdCells = 1, minimapCheck = 1 }
-    K.MarkDirty(); K.Step(0)
-    assert(K.CompactOn(), "compact")
     local unit = K.frame.height
     assert(math.abs(K.frame.width - 68 * unit) < 1e-6, "68 cells wide")
     local ct = K.compactTextures
     assert(math.abs(ct[2].points[1][4] - unit) < 1e-6 and ct[2].points[1][5] == 0, "cells along the line")
-    local function drawnCells()
-        local cells = {}
-        for i, tex in ipairs(ct) do
-            if not tex:IsShown() then break end
-            local col = tex.color
-            cells[i] = { math.floor(col[1] * 7 + 0.5), math.floor(col[2] * 7 + 0.5), math.floor(col[3] * 7 + 0.5) }
-        end
-        return cells
-    end
+    local drawnCells = lineCells
     local d = assert(K.DecodeCompact(drawnCells()))
     assert(#drawnCells() == 20 and d.spell and d.light == nil and d.trig == nil, "lights off, no trigger shape: spell row only (20 cells)")
-    for _, tex in ipairs(K.lightTextures) do assert(not tex:IsShown(), "the light row's textures hidden") end
-    for _, tex in ipairs(K.holdTextures) do assert(not tex:IsShown(), "the hold cells hidden") end
     K.SetTrigRow({ right = { shape = 6, value = 0.42 } })
     K.SetLight({ version = 1, hold = 5, holdTint = 3, holdStrength = 2, holdDots = 4, holdMic = 1 })
     K.Step(0)
@@ -1472,23 +1296,14 @@ do
     K.SetTrigRow(nil); K.SetLight(nil)
     K.Step(0)
     assert(#drawnCells() == 20, "back to 20")
-    -- Ten Minute Goblin's row rides along: once the addon is here (ADDON_LOADED hooks it) and WoW
-    -- Helper says it reads the row in the line; the addon is told it is carried (it hides its own
-    -- row), its word of a change redraws the line next step, its fields decode as sent
+    -- Ten Minute Goblin's row rides along: once the addon is here (ADDON_LOADED hooks it), its
+    -- word of a change redraws the line next step, its fields decode as sent
     local gstate = { seq = 3, event = 2, mode = 2, merchant = true, index = 7, id = 1286, value = 66 }
-    local refreshed = 0
-    TenMinuteGoblin = { HelperRow = { Fields = function() return gstate end, Refresh = function() refreshed = refreshed + 1 end } }
+    TenMinuteGoblin = { HelperRow = { Fields = function() return gstate end } }
     local R = TenMinuteGoblin.HelperRow
-    assert(not K.GoblinCarried(), "WoW Helper has not said it reads the goblin row in the line")
     K.frame.scripts.OnEvent(K.frame, "ADDON_LOADED", "TenMinuteGoblin")
-    assert(R.Changed == K.GoblinChanged and R.Carried == K.GoblinCarried, "hooked at ADDON_LOADED")
-    assert(R.Carried() == false, "not carried yet")
-    K.Step(0)
-    assert(#drawnCells() == 20 and K.DecodeCompact(drawnCells()).goblin == nil, "no goblin section without WoW Helper's word")
-    WowHelperData.compactGoblin = 1
-    assert(K.GoblinCarried() and R.Carried(), "carried: compact on, WoW Helper reads it there, the addon is here")
-    K.MarkDirty(); K.Step(0)
-    assert(refreshed == 1, "the addon told once: its row goes")
+    assert(R.Changed == K.GoblinChanged and R.Carried == nil, "hooked at ADDON_LOADED: its word of a change")
+    assert(K.Step(0) == true, "hooked: redrawn")
     d = assert(K.DecodeCompact(drawnCells()))
     assert(#drawnCells() == 28, "the spell row and the goblin row: 28 cells (one line, 1 px cells: 28 px)")
     eq(d.goblin, ownGoblin(gstate), "the goblin fields in the line")
@@ -1511,29 +1326,21 @@ do
     for _ = 1, 5 do K.HoldTick() end
     K.Hold(0)
     assert(K.DecodeCompact(drawnCells()).hold == 0, "let go")
-    -- WoW Helper stops reading it there: the addon told at once, its own row again, the line as before
-    WowHelperData.compactGoblin = nil
-    K.MarkDirty(); K.Step(0)
-    assert(refreshed == 2 and not R.Carried() and #drawnCells() == 20 and K.DecodeCompact(drawnCells()).goblin == nil, "the goblin row back on its own")
-    WowHelperData.compactGoblin = 1
-    K.MarkDirty(); K.Step(0)
-    assert(refreshed == 3 and #drawnCells() == 28, "and in the line again")
-    -- the addon has nothing to send (WoW Helper not reading goblin at all): no section, still carried
+    -- the addon has nothing to send (WoW Helper not reading goblin at all): no section
     local fields = R.Fields
     R.Fields = function() return nil end
     K.MarkDirty(); K.Step(0)
-    assert(#drawnCells() == 20 and R.Carried(), "no fields: no section")
+    assert(#drawnCells() == 20, "no fields: no section")
     R.Fields = fields
-    -- the link off: not carried (the addon's own gate hides its row too)
+    -- the link off: no fields
     K.SetEnabled(false)
-    assert(not R.Carried(), "link off: not carried")
+    assert(K.GoblinFields() == nil, "link off: no goblin fields")
     K.SetEnabled(true)
     K.Step(0)
     assert(#drawnCells() == 28, "on again")
     TenMinuteGoblin = nil
     K.MarkDirty(); K.Step(0)
-    assert(#drawnCells() == 20 and not K.GoblinCarried(), "the addon gone: no section")
-    WowHelperData.compactGoblin = nil
+    assert(#drawnCells() == 20 and K.GoblinFields() == nil, "the addon gone: no section")
     -- the world section (NodeCompass.lua): with the map row, once WoW Helper reads it
     -- (compactWorld = 1); only then does the map row keep coming while the minimap is faded or
     -- hidden (an older helper gets no row then, as before)
@@ -1565,16 +1372,10 @@ do
     K.SetMap(nil)
     K.MarkDirty(); K.Step(0)
     assert(K.DecodeCompact(drawnCells()).world == nil and #drawnCells() == 20, "no map row: no world section")
-    WowHelperData.compactWorld, WowHelperData.mapRow = nil, nil
-    -- WoW Helper says no more: the rows again, the compact line hidden
-    WowHelperData.compactStrip = nil
-    K.MarkDirty(); K.Step(0)
-    assert(not K.CompactOn() and not ct[1]:IsShown() and math.abs(K.frame.width - 34 * unit) < 1e-6, "stacked again")
-    K.SetStrip("stacked")
     WowHelperData = data
     K.SetEnabled(false)
     print("PASS: compact strip: " .. compactcount .. " lines byte-identical to the rows, " .. compactflips .. " level changes caught, 17-68 cells, "
         .. goblincross .. " goblin rows agreed with Ten Minute Goblin's coder, live")
 end
 
-print("HelperLink: ok (2000 round trips, " .. rejected .. " flips rejected, " .. #vectors .. " fixture vectors, " .. v2count .. " v2 vectors, " .. trigcount .. " trigger vectors, " .. fallcount .. " fall vectors, " .. emotecount .. " emote vectors, " .. mapcount .. " map vectors, " .. compactcount .. " compact lines)")
+print("HelperLink: ok (" .. v2count .. " v2 vectors, " .. trigcount .. " trigger vectors, " .. fallcount .. " fall vectors, " .. emotecount .. " emote vectors, " .. mapcount .. " map vectors, " .. compactcount .. " compact lines)")

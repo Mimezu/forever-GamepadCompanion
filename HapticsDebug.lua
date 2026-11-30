@@ -190,7 +190,7 @@ end
 
 local function Channel()
     local K, C = ns.HelperLink, ns.HelperCues
-    if K and K.Enabled and K.Enabled() and K.V2 and K.V2() and not (C and C.HDMode and C.HDMode() == "off") then
+    if K and K.Enabled and K.Enabled() and not (C and C.HDMode and C.HDMode() == "off") then
         return "rumble+HD"
     end
     return "rumble"

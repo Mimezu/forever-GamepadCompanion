@@ -558,7 +558,7 @@ local function K() return ns.HelperLink end
 
 function LT.HelperDrives()
     local k = K()
-    return k ~= nil and k.Enabled() and k.V2() and H.DB().lightGameOnly ~= true
+    return k ~= nil and k.Enabled() and H.DB().lightGameOnly ~= true
 end
 
 local states = {}   -- key -> ctx while a state lasts

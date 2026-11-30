@@ -15,8 +15,8 @@ names reads them for you and WoW Helper colours each arrow by what it is.
   local, local from the top, from the centre, 0-1, 0-1 from the top). The one that finds dots is
   kept (account-wide). Where two find them (a mirror), the way a still dot slides as you walk
   decides. `/gpc nodes forget` searches again.
-- The dots go to WoW Helper in the node row (HelperLink.lua: 54 cells, cyan first, six rows up or
-  from cell 117 on one line): up to 6, each with its place (radius/127 units), its kind, wanted
+- The dots go to WoW Helper in the node row (HelperLink.lua: its section of the compact line, the
+  fields of the 54-cell row): up to 6, each with its place (radius/127 units), its kind, wanted
   and gatherable. Vectors: `tests/fixtures/helperlink-node-vectors.txt`.
 
 ## Colours (WoW Helper)

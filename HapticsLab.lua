@@ -1185,7 +1185,7 @@ end
 -- cycle), gain their strength; this addon plays none of its own.
 function L.HelperPlaysSteps()
     local K, C = ns.HelperLink, ns.HelperCues
-    if not (K and K.Enabled and K.Enabled() and K.V2 and K.V2()) then return false end
+    if not (K and K.Enabled and K.Enabled()) then return false end
     if C and C.HDMode and C.HDMode() == "off" then return false end
     local d = _G.WowHelperData
     return type(d) == "table" and type(d.stepTiming) == "table" and d.stepTiming.play == 1
@@ -1223,7 +1223,7 @@ end
 
 function L.StepMarkers(now, onFoot, speed)
     local K = ns.HelperLink
-    if not (K and K.Marker and K.Enabled and K.Enabled() and K.V2 and K.V2()) then stepMark.start = nil; return end
+    if not (K and K.Marker and K.Enabled and K.Enabled()) then stepMark.start = nil; return end
     if not onFoot then
         if stepMark.start then stepMark.start, stepMark.band = nil, nil; SendStep(98, 0) end
         return
@@ -1504,7 +1504,7 @@ end
 
 function L.RideMarkers(now, riding, speed)
     local K = ns.HelperLink
-    if not (K and K.Marker and K.Enabled and K.Enabled() and K.V2 and K.V2()) then rideMark.start = nil; return end
+    if not (K and K.Marker and K.Enabled and K.Enabled()) then rideMark.start = nil; return end
     local place = riding and L.RidePlace(L.RideMount(now))
     if not place then
         if rideMark.start then

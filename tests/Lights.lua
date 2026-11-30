@@ -210,7 +210,8 @@ ok(K.light == nil, "no light row with the link off")
 
 -- WoW Helper draws (link on) --------------------------------------------------------------
 local drawn
-K.DrawLight = function(cells) drawn = cells and K.DecodeLight(cells) end
+-- (the light row rides in the compact line: its section as the row's own decoder gives it)
+K.DrawCompact = function(cells) local d = cells and K.DecodeCompact(cells); drawn = d and d.light end
 K.SetEnabled(true)
 ok(LT.HelperDrives(), "WoW Helper draws with the link on")
 K.Step(0)

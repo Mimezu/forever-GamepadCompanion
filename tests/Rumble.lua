@@ -672,9 +672,9 @@ end
 do
     local C, K = ns.HelperCues, ns.HelperLink
     assert(C.MOMENT_N.cancelled == 76 and C.MOMENT_N.pushback == 77 and C.MOMENT_N.cast == 72 and C.MOMENT_N.halo == 75, "appended, none moved")
-    local enabled, v2, cue = K.Enabled, K.V2, K.Cue
+    local enabled, cue = K.Enabled, K.Cue
     local sent = {}
-    K.Enabled, K.V2 = function() return true end, function() return true end
+    K.Enabled = function() return true end
     K.Cue = function(item) sent[#sent + 1] = item.moment; return true end
     local Ksounds = C.Settings().sounds
     C.Settings().sounds = true
@@ -706,7 +706,7 @@ do
     assert(C.MomentSound("spell") == K.SOUNDS.coin and C.MomentSound("cast") == nil, "Casting's sound moved to Spell casting")
     C.SetMomentSound("spell", nil)
     C.Settings().sounds = Ksounds
-    K.Enabled, K.V2, K.Cue = enabled, v2, cue
+    K.Enabled, K.Cue = enabled, cue
     -- the Sound view: no row for a light-only moment (Critical hit taken once, not twice)
     page.SetKind("sound")
     for _, g in ipairs(page.GROUPS) do

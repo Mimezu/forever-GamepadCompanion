@@ -523,7 +523,7 @@ end
 -- WoW Helper can open a moment: its data read, the HD link on
 function ui.ToHelper()
     local data = C and type(C.HelperData) == "function" and C.HelperData()
-    return data and K and K.Enabled() and K.V2() and type(C.EditHD) == "function" and true or false
+    return data and K and K.Enabled() and type(C.EditHD) == "function" and true or false
 end
 
 -- A moment's volume and its When, as they ship (Default sets its choice, its volume, its When)

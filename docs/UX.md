@@ -153,7 +153,7 @@ page is built around.
 ### Lab (Tools › Lab)
 
 Mixer, Live graph, Ceiling and Curve per grip, Probes, the addon feel editor (record L2/R2,
-import/export), Triggers by hand, Link details (HD link v1/v2, cell size), raw clip and sound
+import/export), Triggers by hand, Link details, raw clip and sound
 buttons, Debug window. Nothing a player needs.
 
 ### Commands

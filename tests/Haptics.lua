@@ -1048,7 +1048,7 @@ do
     API.SetLab(false)
     ns.HelperLink.SetEnabled(true)
     ns.Shell.Refresh()
-    assert(crittedRow.edit.label.text == (ns.HelperLink.V2() and "Shape" or "Edit"), "linked: Shape (WoW Helper)")
+    assert(crittedRow.edit.label.text == "Shape", "linked: Shape (WoW Helper)")
     ns.HelperLink.SetEnabled(false)
     ns.Shell.Open("lab")
     local win = ns.ShellWindow()
@@ -1680,10 +1680,10 @@ do
     V.Settings().enabled = true
     L.SetEngine(true)
     local K, C, P = ns.HelperLink, ns.HelperCues, ns.Profiles
-    local saved = { K.Marker, K.Enabled, K.V2, WowHelperData, P.Key, GetUnitSpeed, IsSubmerged, IsSwimming, IsFalling, IsMounted, UnitRace, UnitSex, C.Settings().hdFeels }
+    local saved = { K.Marker, K.Enabled, WowHelperData, P.Key, GetUnitSpeed, IsSubmerged, IsSwimming, IsFalling, IsMounted, UnitRace, UnitSex, C.Settings().hdFeels }
     local sent = {}
     K.Marker = function(item) sent[#sent + 1] = item; return true end
-    K.Enabled, K.V2 = function() return true end, function() return true end
+    K.Enabled = function() return true end
     P.Key = function() return "Alberich-Forever" end
     UnitRace = function() return "Undead", "Scourge", 5 end
     UnitSex = function() return 2 end
@@ -1731,8 +1731,8 @@ do
     assert(math.abs(L.StepCal("run").rate - 3.2) < 1e-9, "no key of this character: the model's")
     speed = 0
     L.Poll()
-    K.Marker, K.Enabled, K.V2, WowHelperData, P.Key, GetUnitSpeed, IsSubmerged, IsSwimming, IsFalling, IsMounted, UnitRace, UnitSex = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6], saved[7], saved[8], saved[9], saved[10], saved[11], saved[12]
-    C.Settings().hdFeels = saved[13]
+    K.Marker, K.Enabled, WowHelperData, P.Key, GetUnitSpeed, IsSubmerged, IsSwimming, IsFalling, IsMounted, UnitRace, UnitSex = saved[1], saved[2], saved[3], saved[4], saved[5], saved[6], saved[7], saved[8], saved[9], saved[10], saved[11]
+    C.Settings().hdFeels = saved[12]
     L.EventDefault("footsteps"); L.EventDefault("wading")
     io.write("PASS: footsteps handed to WoW Helper: speed and switches on the markers, none of our own; per character first" .. string.char(10))
 end
@@ -3439,8 +3439,8 @@ do
     H.DB().engine = true
     V.Settings().enabled = true
     L.SetEngine(true)
-    local enabled, v2, cue = K.Enabled, K.V2, K.Cue
-    K.Enabled, K.V2 = function() return true end, function() return true end
+    local enabled, cue = K.Enabled, K.Cue
+    K.Enabled = function() return true end
     C.Settings().sounds, C.Settings().hdFeels = true, true
     local cues = {}
     K.Cue = function(item) cues[#cues + 1] = item; return true end
@@ -3497,7 +3497,7 @@ do
     assert(cues[1] and cues[1].moment == 78 and cues[1].sound == K.SOUNDS.chime and sounds == 1,
         "Herbalism: its moment, Gathering's sound, once: " .. tostring(cues[1] and cues[1].moment) .. " x" .. sounds)
     rev("UNIT_SPELLCAST_SUCCEEDED", "player", "gh1", 2366)
-    K.Enabled, K.V2, K.Cue = enabled, v2, cue
+    K.Enabled, K.Cue = enabled, cue
 
     -- Moments: nested under Gathering in Feel and Sound, Try, a proposal accepted, Search
     ns.Shell.Open("moments")
@@ -3855,8 +3855,8 @@ do
         if e.UNIT_SPELLCAST_DELAYED and e.PLAYER_ENTER_COMBAT and not e.PLAYER_LEVEL_UP then hf = f end
     end
     assert(rf and hf, "the cast frames")
-    local enabled, v2 = K.Enabled, K.V2
-    K.Enabled, K.V2 = function() return true end, function() return true end
+    local enabled = K.Enabled
+    K.Enabled = function() return true end
     H.DB().engine = true
     V.Settings().enabled = true
     V.SetCastPreset("spell", "auto")
@@ -3944,7 +3944,7 @@ do
     assert(last().phase == K.SPELL_STOPPED and last().id == 0, "secret: stopped, id 0")
     issecretvalue, UnitCastingInfo = nil, nil
     C.SetMomentSound("release", nil)
-    K.SpellEvent, K.Enabled, K.V2 = spellEvent, enabled, v2
+    K.SpellEvent, K.Enabled = spellEvent, enabled
     wipe(K.queue)
     io.write("PASS: spell row: casting started with the cast cue, released with the release cue, stopped, instants once, secret ids 0" .. string.char(10))
 end
@@ -4029,13 +4029,13 @@ do
     issecretvalue = function(v) return v == 8 end
     assert(C.RaceSexSeed() == 128, "a secret race: unknown")
     issecretvalue = nil
-    local cue, enabled, v2 = K.Cue, K.Enabled, K.V2
+    local cue, enabled = K.Cue, K.Enabled
     local cues = {}
     K.Cue = function(item) cues[#cues + 1] = item; return true end
-    K.Enabled, K.V2 = function() return true end, function() return true end
+    K.Enabled = function() return true end
     C.Moment("fallDamage", "thud")
     C.Moment("landing", "thud")
-    K.Cue, K.Enabled, K.V2 = cue, enabled, v2
+    K.Cue, K.Enabled = cue, enabled
     assert(cues[1] and cues[1].moment == 92 and cues[1].seed == 136, "the fall's cue: moment 92, seed 136: " .. tostring(cues[1] and cues[1].seed))
     assert(cues[2] and cues[2].seed == nil, "other moments: a random seed")
     UnitRace, UnitSex = nil, nil
@@ -4048,10 +4048,10 @@ end
 do
     local C, K = ns.HelperCues, ns.HelperLink
     local savedData, savedGuid, savedRace, savedSex, savedInfo, savedCI = WowHelperData, UnitGUID, UnitRace, UnitSex, GetPlayerInfoByGUID, C_CreatureInfo
-    local marker, enabled, v2 = K.Marker, K.Enabled, K.V2
+    local marker, enabled = K.Marker, K.Enabled
     local sent = {}
     K.Marker = function(item) sent[#sent + 1] = item; return true end
-    K.Enabled, K.V2 = function() return true end, function() return true end
+    K.Enabled = function() return true end
     WowHelperData = { at = "x", emoteVoices = { [60] = { "LAUGH", "%s laughs.", "You laugh.", "%s laughs at %s.", "You laugh at %s." }, [21] = { "CHEER", "%s cheers!" } } }
     local units = { player = "P-1", target = "P-2" }
     UnitGUID = function(u) return units[u] end
@@ -4106,7 +4106,7 @@ do
         local me = ex.characters and ex.characters[ns.Profiles.state.key]
         assert(ex.player == ns.Profiles.state.key and me and type(me.n) == "number", "exported: the characters, who plays")
     end
-    K.Marker, K.Enabled, K.V2 = marker, enabled, v2
+    K.Marker, K.Enabled = marker, enabled
     WowHelperData, UnitGUID, UnitRace, UnitSex, GetPlayerInfoByGUID, C_CreatureInfo = savedData, savedGuid, savedRace, savedSex, savedInfo, savedCI
     io.write("PASS: emote voices: a voiced line, yours only (never a player nearby), as marker 99 with your race and sex" .. string.char(10))
 end

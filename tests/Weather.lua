@@ -120,7 +120,6 @@ C.Moment = function(key, feel, opts)
 end
 if ns.HelperLink then
     ns.HelperLink.Enabled = function() return true end
-    ns.HelperLink.V2 = function() return true end
 end
 local motors = { frames = 0, loud = 0 }
 -- The game for `seconds`: Poll each 0.1 s, the mixer each 0.05 s, every weather voice sampled

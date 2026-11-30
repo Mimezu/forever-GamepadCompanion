@@ -1052,14 +1052,9 @@ local function BuildLink(p)
         Refresh()
     end, 120)
     S.Tooltip(gameLights, "Game lights", "Even with WoW Helper")
-    Stepper(link, "Cell size", 12, -76, { labelWidth = 110, width = 306, step = 1, min = 1, max = 8,
-        format = function(v) return v .. " px" end,
-        get = function() return K.CellSize() end, set = function(v) K.SetCellSize(v) end })
-    -- (one line: only once WoW Helper says it reads it)
-    Stepper(link, "Strip", 12, -110, { labelWidth = 110, width = 306, list = K.STRIPS,
-        get = function() return K.Strip() end, set = function(v) K.SetStrip(v); Refresh() end })
-    local state = S.Note(link, 12, -146, 306, 3, 11, DIM)
-    local dbg = S.NewButton(link, "Debug", 12, -204, 306, function()
+    -- (the strip is always the compact line, 1 px cells: no layout or size to pick)
+    local state = S.Note(link, 12, -76, 306, 3, 11, DIM)
+    local dbg = S.NewButton(link, "Debug", 12, -134, 306, function()
         if ns.HapticsDebug then ns.HapticsDebug.Show() end
     end, nil, 12, 30)
     S.Tooltip(dbg, "Debug", "What plays and why, while you play")

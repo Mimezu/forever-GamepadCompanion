@@ -81,9 +81,9 @@ end
 do
     local sent = {}
     local K = ns.HelperLink
-    local saved = { K.Marker, K.Enabled, K.V2 }
+    local saved = { K.Marker, K.Enabled }
     K.Marker = function(m) sent[#sent + 1] = m; return true end
-    K.Enabled, K.V2 = function() return true end, function() return true end
+    K.Enabled = function() return true end
     check(L.RidePlace(458) == 1 and L.RidePlace(459) == 2 and L.RidePlace(nil) == nil, "a mount's place")
     local auras = { { spellId = 459 } }
     C_UnitAuras = { GetAuraDataByIndex = function(_, i) return auras[i] end }
@@ -103,7 +103,7 @@ do
     L.RideMarkers(t0 + 13, false, 0)
     check(#sent == 5 and sent[5].moment == 98 and sent[5].touch == 512, "a stop")
     C_UnitAuras = nil
-    K.Marker, K.Enabled, K.V2 = saved[1], saved[2], saved[3]
+    K.Marker, K.Enabled = saved[1], saved[2]
 end
 
 -- The mount: read from the player's auras

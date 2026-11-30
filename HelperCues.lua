@@ -514,11 +514,6 @@ function C.Moment(key, feelKey, opts)
     if not soundGain then sound = nil end
     -- (a quieter instance of the moment: its sound as much quieter)
     if sound and opts.gain and opts.gain < 1 then soundGain = max(0, floor(soundGain * opts.gain + 0.5)) end
-    if not K.V2() then
-        if opts.build then return nil end
-        if sound and sound <= 255 then return K.PlaySound(sound, soundGain) end
-        return false
-    end
     local feel = max(0, min(1, Strength() * (opts.gain or 1) * (Vol and Vol.Feel(key) or 1)))
     local touch = (opts.open or On("hdFeels")) and feel > 0 and feelKey and L.HdId(feelKey) or nil
     if not (touch or sound or opts.open) then return opts.build and nil or false end
@@ -555,7 +550,6 @@ function C.TryHD(key, feelKey, sent)
     -- (a voice only, no feel: Emote voices' Try sent your character's voice)
     if L.EVENT and L.EVENT[key] and L.EVENT[key].voiceOnly then return "voice" end
     if not (K and K.Enabled()) then return "rumble (link off)" end
-    if not K.V2() then return "rumble (HD link off)" end
     if C.HDMode() == "off" then return "rumble (HD off)" end
     if not sent then C.Moment(key, feelKey, { noSound = true }) end
     if Data() and not C.HasHD(feelKey) then return "rumble + HD draft" end
@@ -576,14 +570,13 @@ end
 -- Edit HD: the moment plays and opens in WoW Helper. Returns ok, why.
 function C.EditHD(key)
     if not (K and K.Enabled()) then return false, "Link is off" end
-    if not K.V2() then return false, "HD link is off" end
     if not Data() then return false, "Needs WoW Helper" end
     return C.Moment(key, C.MomentFeel(key), { open = true }), nil
 end
 
 -- A feel alone, in HD (side -1..1: where it plays; nil: the feel's own)
 function C.Feel(feelKey, gain, side)
-    if not (On("hdFeels") and K.V2() and feelKey) then return end
+    if not (On("hdFeels") and feelKey) then return end
     local id = L.HdId(feelKey)
     if id then K.PlayFeel(id, HdGain(gain), side) end
 end
@@ -843,7 +836,7 @@ local function SpellId(spellID)
     return type(spellID) == "number" and spellID or 0
 end
 local function SpellEvent(phase, id)
-    if K and K.SpellEvent and K.Enabled() and K.V2() then K.SpellEvent(phase, id) end
+    if K and K.SpellEvent and K.Enabled() then K.SpellEvent(phase, id) end
 end
 C.SpellId = SpellId
 
@@ -1002,7 +995,7 @@ end
 
 -- The moment's switch (Rumble › Social › Emote voices) and the speaker's
 local function EmoteVoicesOn()
-    if not (K and K.Enabled() and K.V2() and On("sounds")) then return false end
+    if not (K and K.Enabled() and On("sounds")) then return false end
     local ok, s = pcall(L.EventSettings, "emoteVoice")
     return ok and s and s.on and true or false
 end
@@ -1027,7 +1020,6 @@ end
 -- Try: your character's laugh (or the first voiced emote) on the pad, as play sends it
 function C.TryEmoteVoice()
     if not (K and K.Enabled()) then return nil, "Link is off: Setup" end
-    if not K.V2() then return nil, "HD link is off" end
     local src = Data() and Data().emoteVoices
     if type(src) ~= "table" then return nil, "Needs WoW Helper" end
     local id

@@ -2558,7 +2558,7 @@ end
 function V.GatherMarker(action, phase)
     local base = V.GATHER_MARKERS[action]
     local K, C = ns.HelperLink, ns.HelperCues
-    if not (base and K and K.Marker and K.Enabled and K.Enabled() and K.V2 and K.V2()) then return false end
+    if not (base and K and K.Marker and K.Enabled and K.Enabled()) then return false end
     local race, sexBit = RaceSex()
     local _, first, _, source = V.StrikeTiming(action)
     -- (10 ms steps up to 1.26 s; later, or not known: 127, WoW Helper's own guess)
@@ -3258,7 +3258,7 @@ function V.GatherNode(action, name, length)
     if type(length) == "number" and not secret(length) and length > 0 then
         steps = V.NODE_LEN_BASE + math.min(4095 - V.NODE_LEN_BASE, math.floor(length / 0.01 + 0.5))
     end
-    if n == 0 or not (K and K.Marker and K.Enabled and K.Enabled() and K.V2 and K.V2()) then return false end
+    if n == 0 or not (K and K.Marker and K.Enabled and K.Enabled()) then return false end
     return K.Marker({ moment = 109, seed = n, side = 0, level = 0, touch = steps })
 end
 
@@ -3572,7 +3572,7 @@ end
 -- Send the marker; true: it carries the blow's cue (WoW Helper times it)
 function V.SwingMarker(kind, hand, result, delay)
     local K, C = ns.HelperLink, ns.HelperCues
-    if not (K and K.Marker and K.Enabled and K.Enabled() and K.V2 and K.V2()) then return false end
+    if not (K and K.Marker and K.Enabled and K.Enabled()) then return false end
     local moment = V.MarkerMoment(kind, hand)
     if not moment then return false end
     local item

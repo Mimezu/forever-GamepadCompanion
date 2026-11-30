@@ -1,10 +1,11 @@
--- HelperLink: signals the outside helper (WowHelper.exe, C:\games\WowHelper) through a
--- strip of coloured cells at the screen's bottom-left corner. Addons can't use files,
--- the network or processes live, so the helper reads these pixels and drives
--- the DualSense's adaptive triggers and true haptics (USB audio channels 3-4).
--- docs/HELPER.md is the protocol, the single source of truth.
+-- HelperLink: signals the outside helper (WowHelper.exe, C:\games\WowHelper) through one
+-- short line of coloured cells, 1 physical pixel each, in the screen's bottom-left corner
+-- (the compact strip, WoW Helper's docs/STRIP-COMPACT.md). Addons can't use files, the
+-- network or processes live, so the helper reads these pixels and drives the DualSense's
+-- adaptive triggers and true haptics (USB audio channels 3-4).
 --
--- Pure part (testable): K.Encode / K.Decode. Live part: one parentless
+-- Pure part (testable): K.EncodeCompact / K.DecodeCompact, and each section's own row coder
+-- (the fields' reference, shared with WoW Helper's tests). Live part: one parentless
 -- TOOLTIP-strata frame, shown only while the link is on, redrawn on change.
 local addonName, ns = ...
 local K = {}
@@ -12,13 +13,9 @@ ns.HelperLink = K
 
 local floor = math.floor
 
-K.CELLS = 18           -- 2 markers + 16 data cells
-K.CELL = 4             -- cell size in physical pixels (default)
 K.MIN_FRAMES = 3       -- an event stays on screen at least this many frames
 K.MIN_TIME = 0.05      -- and at least this long (s): a 60 Hz reader sees it 3 times
 K.QUEUE_MAX = 8        -- events waiting beyond this are dropped
-
-K.MARKERS = { { 1, 0, 1 }, { 0, 1, 0 } }   -- magenta, green
 
 -- Trigger modes (3 bits).
 K.MODES = {
@@ -80,15 +77,6 @@ local function Get(bits, pos, n)
     return v
 end
 
-local function Xor3(a, b)
-    local r, m = 0, 1
-    for _ = 1, 3 do
-        if a % 2 ~= b % 2 then r = r + m end
-        a, b, m = floor(a / 2), floor(b / 2), m * 2
-    end
-    return r
-end
-
 local function PutTrigger(bits, pos, t)
     t = type(t) == "table" and t or {}
     Put(bits, pos, Int(t.mode, 7), 3)
@@ -102,54 +90,15 @@ local function GetTrigger(bits, pos)
         finish = Get(bits, pos + 7, 4), force = Get(bits, pos + 11, 4) }
 end
 
-local function Checksum(bits)
-    local x = 0
-    for g = 0, 14 do x = Xor3(x, Get(bits, g * 3, 3)) end
-    return x
-end
-
--- state = { seq, left = {mode, start, finish, force}, right = {...}, event, gain }
--- -> 18 cells { r, g, b } of 0 / 1.
-function K.Encode(state)
-    state = state or {}
-    local bits = {}
-    Put(bits, 0, Int(state.seq, 1e9) % 16, 4)
-    PutTrigger(bits, 4, state.left)
-    PutTrigger(bits, 19, state.right)
-    Put(bits, 34, Int(state.event, 255), 8)
-    Put(bits, 42, Int(state.gain, 7), 3)
-    Put(bits, 45, Checksum(bits), 3)
-    local cells = { { 1, 0, 1 }, { 0, 1, 0 } }
-    for c = 0, 15 do cells[#cells + 1] = { bits[c * 3], bits[c * 3 + 1], bits[c * 3 + 2] } end
-    return cells
-end
-
--- 18 cells -> state, or nil and a reason.
-function K.Decode(cells)
-    if type(cells) ~= "table" or #cells ~= K.CELLS then return nil, "length" end
-    for i = 1, 2 do
-        local c, m = cells[i], K.MARKERS[i]
-        if c[1] ~= m[1] or c[2] ~= m[2] or c[3] ~= m[3] then return nil, "marker" end
-    end
-    local bits = {}
-    for c = 0, 15 do
-        local cell = cells[c + 3]
-        for k = 1, 3 do
-            local v = cell[k]
-            if v ~= 0 and v ~= 1 then return nil, "value" end
-            bits[c * 3 + k - 1] = v
-        end
-    end
-    if Checksum(bits) ~= Get(bits, 45, 3) then return nil, "checksum" end
-    return { seq = Get(bits, 0, 4), left = GetTrigger(bits, 4), right = GetTrigger(bits, 19),
-        event = Get(bits, 34, 8), gain = Get(bits, 42, 3) }
-end
-
 ---------------------------------------------------------------------------
--- Protocol v2 (C:\games\WowHelper\docs\PROTOCOL-V2.md): 34 cells, magenta then
--- cyan, 96 bits: seq, both triggers, touch (12: 1-127 built-in clips,
--- 128-4095 the addon's feels in HD), sound (12), gain, level, side,
--- intensity, seed, the mic LED, and a CRC-8 (poly 0x07) over bits 0-87.
+-- The rows' own coders. The compact line carries each row's fields exactly as its own row
+-- puts them; these coders are that reference (never drawn): the tests check the line against
+-- them, and WoW Helper's tests read their vectors (tests/fixtures).
+--
+-- The main fields (C:\games\WowHelper\docs\PROTOCOL-V2.md): 34 cells, magenta then cyan,
+-- 96 bits: seq, both triggers, touch (12: 1-127 built-in clips, 128-4095 the addon's feels
+-- in HD), sound (12), gain, level, side, intensity, seed, the mic LED, and a CRC-8 (poly
+-- 0x07) over bits 0-87.
 ---------------------------------------------------------------------------
 K.CELLS_V2 = 34
 K.MARKERS_V2 = { { 1, 0, 1 }, { 0, 1, 1 } }   -- magenta, cyan
@@ -230,8 +179,7 @@ function K.DecodeV2(cells)
 end
 
 ---------------------------------------------------------------------------
--- The light row (C:\games\WowHelper\docs\LIGHTS.md section 4): 17 cells one
--- row inward of the v2 strip (above it here: the bottom-left corner), yellow
+-- The light row (C:\games\WowHelper\docs\LIGHTS.md section 4): 17 cells, yellow
 -- first, 48 bits: version, resting, hold (8), its tint (5) and strength (3),
 -- progress (4), cue (8), its tint and strength, a CRC-8 over bits 0-39.
 ---------------------------------------------------------------------------
@@ -326,11 +274,10 @@ function K.DecodeLight(cells)
 end
 
 ---------------------------------------------------------------------------
--- The trigger row (C:\games\WowHelper\docs\TRIGGERS.md): 19 cells two rows
--- inward of the v2 strip, red first, 54 bits: version (2), then per trigger
--- (L2 at bit 2, R2 at bit 23) a WoW Helper shape (10), its value (7: 0-100,
--- 127 none) and a count (4); a CRC-8 over bits 0-43. Drawn only while a
--- trigger holds a shape.
+-- The trigger row (C:\games\WowHelper\docs\TRIGGERS.md): 19 cells, red first,
+-- 54 bits: version (2), then per trigger (L2 at bit 2, R2 at bit 23) a WoW
+-- Helper shape (10), its value (7: 0-100, 127 none) and a count (4); a CRC-8
+-- over bits 0-43. Carried only while a trigger holds a shape.
 ---------------------------------------------------------------------------
 K.TRIG_CELLS = 19
 K.TRIG_MARKER = { 1, 0, 0 }   -- red
@@ -385,12 +332,11 @@ function K.DecodeTrigRow(cells)
 end
 
 ---------------------------------------------------------------------------
--- The spell row (WoW Helper reads it to the same contract): 13 cells, three
--- rows inward of the v2 strip (one line: from cell 76), blue first, 36 bits
--- little-endian: seq (4, +1 each spell event), phase (2: 0 none, 1 casting
--- started, 2 released / landed, 3 stopped / interrupted), the spell id (20),
--- spare (2, 0), a CRC-8 over bits 0-27. Drawn only while WowHelperData.spellRow
--- is true. A spell id secret in combat (or past 20 bits) goes as 0: phase only.
+-- The spell row (WoW Helper reads it to the same contract): 13 cells, blue
+-- first, 36 bits little-endian: seq (4, +1 each spell event), phase (2: 0
+-- none, 1 casting started, 2 released / landed, 3 stopped / interrupted), the
+-- spell id (20), spare (2, 0), a CRC-8 over bits 0-27. Carried only while
+-- WowHelperData.spellRow is true. A spell id secret in combat (or past 20 bits) goes as 0: phase only.
 ---------------------------------------------------------------------------
 K.SPELL_CELLS = 13
 K.SPELL_MARKER = { 0, 0, 1 }   -- blue
@@ -433,9 +379,8 @@ end
 -- bits LE: version 0-1 (1), facing 2-11 (GetPlayerFacing / 2pi * 1024), the minimap's centre x
 -- 12-23 and y 24-35 (client pixels from the top-left), radius 36-45 (pixels), yards across 46-55,
 -- rotates 56, tracking 57-58 (1 minerals, 2 herbs, 3 treasure), camera known 59, camera yaw 60-69
--- (as facing), x bit 12 at 70 and y bit 12 at 71 (a 5120 px wide screen), CRC-8 over bits 0-71 at 72-79, spare 80. Four rows up (stacked) or
--- from cell 89 (one line: 117 cells); drawn only while WowHelperData.mapRow is 2 and a node
--- tracking is on (NodeCompass.lua).
+-- (as facing), x bit 12 at 70 and y bit 12 at 71 (a 5120 px wide screen), CRC-8 over bits 0-71 at 72-79, spare 80. Carried
+-- only while WowHelperData.mapRow is 2 and a node tracking is on (NodeCompass.lua).
 K.MAP_CELLS = 28
 K.MAP_MARKER = { 1, 1, 1 }   -- white
 
@@ -490,9 +435,8 @@ end
 -- (unused all zero): dx + 128 (8 bits: the dot from the minimap's centre, rightward, radius/127
 -- units), dy + 128 (8: downward), kind (6: S.ORES' numbers, 14-31 and 33-42 the herbs (S.HerbKind),
 -- 32 an herb, 48 treasure, 0 unknown),
--- wanted (1), gatherable (1); CRC-8 over bits 0-148 at 149-156, spare 157-158. Six rows up
--- (stacked) or from cell 117 (one line: 171 cells); drawn only while the map row is and
--- WowHelperData.nodeRow is 1.
+-- wanted (1), gatherable (1); CRC-8 over bits 0-148 at 149-156, spare 157-158. Carried only
+-- while the map row is and WowHelperData.nodeRow is 1.
 -- Version 2 (WowHelperData.nodeRow = 2): 4 nodes at most, then from bit 101 each kind's choice
 -- (Setup > Nodes), 3 bits a slot (the veins 1-13 at 0-12, every herb 13, treasure 14): mode (2 bits:
 -- 0 show, 1 track, 2 mute), gatherable by your skill (1).
@@ -578,8 +522,7 @@ end
 -- node rows present; the hold value 0-10: 1-9 a chord, 10 Talk), the main fields (v2's, then the check pixel's bit), the
 -- rows present in that order (their fields exactly as on their own rows, no version or markers),
 -- a CRC-16/CCITT-FALSE over all of it, zero padding to the cell. 17 cells with no row, 55 with
--- every row (today's one line: 175). Drawn only when Lab › Strip says "Compact" and WoW Helper
--- says it reads it (WowHelperData.compactStrip == 1). Decoded, every field equals the rows' own.
+-- every row. Decoded, every field equals the rows' own.
 --
 -- Rows of other addons ride along too, so there is never a second line: the header's hold nibble
 -- 15 (never a hold value: 0-10) says a SECOND header cell follows it (the hold value 0-10, then five more
@@ -913,7 +856,7 @@ end
 -- Live state and the event queue
 ---------------------------------------------------------------------------
 local function OffTrigger() return { mode = 0, start = 0, finish = 0, force = 0 } end
-K.state = { seq = 0, left = OffTrigger(), right = OffTrigger(), event = 0, gain = 0,
+K.state = { seq = 0, left = OffTrigger(), right = OffTrigger(), gain = 0,
     touch = 0, sound = 0, level = 0, side = 0, intensity = 4, seed = 0, mic = 0, moment = 0, open = false }
 K.queue = {}
 local active          -- an event is on screen
@@ -924,9 +867,6 @@ local function DB()
     if type(GamepadCompanionHapticsDB) ~= "table" then GamepadCompanionHapticsDB = {} end
     local db = GamepadCompanionHapticsDB
     if type(db.link) ~= "table" then db.link = {} end
-    -- (0.59.4: the old strip (v1) had a Lab switch also named "HD"; it's gone, so the wide strip
-    -- comes back once: HD on or off is Setup's switch, sent on the light row)
-    if not db.link.v1Cleared then db.link.v1, db.link.v1Cleared = nil, true end
     return db.link
 end
 
@@ -939,67 +879,39 @@ function K.AutoOn()
     if l.on == nil and type(WowHelperData) == "table" then l.on = true end
 end
 
--- The strip's rows: stacked (the main strip, the light row one up, the trigger row two up) or
--- one line (main 34 cells, the light row from cell 34 padded to 23, the trigger row from 57:
--- 76 cells). One line only when Lab › Strip says so and WoW Helper says it reads it
--- (WowHelperData.stripOneLine); else stacked, as before.
--- Compact (K.EncodeCompact): every row in one short line of 8-level cells, only when WoW Helper
--- says it reads it (WowHelperData.compactStrip == 1); else stacked.
-K.STRIPS = { { "stacked", "Stacked" }, { "oneline", "One line" }, { "compact", "Compact" } }
-K.LINE_LIGHT, K.LINE_TRIG, K.LINE_CELLS = 34, 57, 76
-K.LINE_SPELL, K.LINE_CELLS_SPELL = 76, 89   -- (the spell row after the trigger row: 89 cells)
-K.LINE_MAP, K.LINE_CELLS_MAP = 89, 117      -- (the map row after the spell row's place: 117 cells)
-K.LINE_NODE, K.LINE_CELLS_NODE = 117, 171   -- (the node row after the map row: 171 cells)
-function K.Strip()
-    local s = DB().strip
-    return (s == "oneline" or s == "compact") and s or "stacked"
-end
-function K.SetStrip(v)
-    DB().strip = (v == "oneline" or v == "compact") and v or nil
-    K.Layout()
-    dirty = true
-end
-function K.OneLine()
-    local d = WowHelperData
-    return K.V2() and K.Strip() == "oneline" and type(d) == "table" and d.stripOneLine == true
-end
-function K.CompactOn()
-    local d = WowHelperData
-    return K.V2() and K.Strip() == "compact" and type(d) == "table" and d.compactStrip == 1
+-- At load: the strip's old choices are gone (its layout, the cell size, the v1 strip): always
+-- the compact line, 1 px cells. Their saved values go too.
+function K.ForgetOld()
+    local l = DB()
+    l.strip, l.cell, l.v1, l.v1Cleared = nil, nil, nil, nil
 end
 
 -- Ten Minute Goblin's row (its HelperRow.lua) rides in the compact line, so there is never a
--- second line: only while the link draws the compact line, WoW Helper says it reads the row
--- there (WowHelperData.compactGoblin == 1) and the addon is here with its fields. Every other
--- case the addon draws its own row as before (it asks K.GoblinCarried through R.Carried).
+-- second line: while the link is on and the addon is here with its fields.
 local function GoblinRow()
     local R = type(TenMinuteGoblin) == "table" and TenMinuteGoblin.HelperRow
     return type(R) == "table" and type(R.Fields) == "function" and R or nil
 end
-function K.GoblinCarried()
-    local d = WowHelperData
-    return K.Enabled() and K.CompactOn() and type(d) == "table" and d.compactGoblin == 1 and GoblinRow() ~= nil
-end
--- Its fields this frame (nil: not carried, or the addon has none to send)
+-- Its fields this frame (nil: the link off, no addon, or it has none to send)
 function K.GoblinFields()
-    if not K.GoblinCarried() then return nil end
-    return GoblinRow().Fields()
+    local R = GoblinRow()
+    if not (R and K.Enabled()) then return nil end
+    return R.Fields()
 end
 -- The addon's word that its fields changed: the line is redrawn next frame (no polling)
 function K.GoblinChanged() dirty = true end
--- Once the addon is loaded (ADDON_LOADED, either order): its callbacks
+-- Once the addon is loaded (ADDON_LOADED, either order): its callback
 function K.HookGoblin()
     local R = GoblinRow()
     if not R or R.Changed == K.GoblinChanged then return end
     R.Changed = K.GoblinChanged
-    R.Carried = K.GoblinCarried
     dirty = true
 end
 
 -- The spell row: only once WoW Helper says it reads it (WowHelperData.spellRow)
 function K.SpellRowOn()
     local d = WowHelperData
-    return K.V2() and type(d) == "table" and d.spellRow == true
+    return type(d) == "table" and d.spellRow == true
 end
 
 -- The map row: only once WoW Helper says it reads this version (WowHelperData.mapRow = 2), and
@@ -1008,14 +920,14 @@ end
 -- else no row, as before
 function K.MapRowOn()
     local d = WowHelperData
-    return K.V2() and type(d) == "table" and d.mapRow == 2 and K.map ~= nil and ((K.map.minimap or 0) == 0 or K.WorldOn())
+    return type(d) == "table" and d.mapRow == 2 and K.map ~= nil and ((K.map.minimap or 0) == 0 or K.WorldOn())
 end
 
 -- The world section (NodeCompass.lua; WoW Helper's docs/NODE-COMPASS.md): in the compact line,
 -- with the map row, once WoW Helper says it reads it (WowHelperData.compactWorld = 1)
 function K.WorldOn()
     local d = WowHelperData
-    return K.CompactOn() and type(d) == "table" and d.compactWorld == 1
+    return type(d) == "table" and d.compactWorld == 1
 end
 
 -- The world section's fields from the map row's state (the position known when NodeCompass gave one)
@@ -1083,14 +995,6 @@ function K.SetNodes(list)
     dirty = true
 end
 
--- v2 (the wide strip) unless set back to v1 (the Helper page)
-function K.V2() return DB().v1 ~= true end
-function K.SetV2(on)
-    DB().v1 = not on or nil
-    K.Layout()
-    dirty = true
-    if ns.Lights and ns.Lights.LinkChanged then ns.Lights.LinkChanged() end
-end
 K.MarkDirty = function() dirty = true end
 
 local function Side(side)
@@ -1158,7 +1062,7 @@ function K.Play(clip, gain)
 end
 
 -- A sound on the pad's speaker with its own paired touch: a WoW Helper library id (1-4095) or a
--- K.SOUNDS name; gain 0..7; moment: its number (v2), if any. (v1 carries ids up to 255.)
+-- K.SOUNDS name; gain 0..7; moment: its number, if any.
 function K.PlaySound(sound, gain, moment)
     if type(sound) == "string" then sound = K.SOUNDS[sound] end
     sound = Int(sound, 4095)
@@ -1166,10 +1070,9 @@ function K.PlaySound(sound, gain, moment)
     return Queue({ touch = 0, sound = sound, gain = Int(gain == nil and 4 or gain, 7), moment = Int(moment, 127) })
 end
 
--- One of the addon's feels in HD (v2): its id (128-4095), gain 0-7, side
+-- One of the addon's feels in HD: its id (128-4095), gain 0-7, side
 -- -1..1 (nil: the feel's own), intensity 0-7 (4: as designed)
 function K.PlayFeel(hdId, gain, side, intensity)
-    if not K.V2() then return false end
     hdId = Int(hdId, 4095)
     if hdId < 128 then return false end
     local s = side and Int(8 + side * 7, 15) or 0
@@ -1178,7 +1081,7 @@ function K.PlayFeel(hdId, gain, side, intensity)
         intensity = intensity and Int(intensity, 7) or 4 })
 end
 
--- A moment's cue (v2): its HD feel and sound in one, with the moment's number
+-- A moment's cue: its HD feel and sound in one, with the moment's number
 -- (1-127) so WoW Helper knows what played; open: also open it in WoW Helper.
 -- item = { moment, touch, sound, gain, intensity, open }
 -- A swing or gathering marker (Timing, WoW Helper's src/calib.rs and
@@ -1188,7 +1091,7 @@ end
 -- waiting cues: its moment on screen is the swing's news.
 K.MARKER_FIRST, K.MARKER_LAST = 100, 126
 function K.Marker(item)
-    if not (K.Enabled() and K.V2()) then return false end
+    if not K.Enabled() then return false end
     local m = Int(item.moment, 127)
     -- (96-98 footsteps, 99 an emote's voice, 100-108 gathering, 109 its node, 110-126 swings,
     -- 127 who plays)
@@ -1209,7 +1112,6 @@ function K.Marker(item)
 end
 
 function K.Cue(item)
-    if not K.V2() then return false end
     local touch, sound = Int(item.touch, 4095), Int(item.sound, 4095)
     if touch > 0 and touch < 128 then touch = 0 end
     if touch == 0 and sound == 0 and not item.open then return false end
@@ -1316,7 +1218,7 @@ function K.EmoteOfLine(list, text)
     end
 end
 
--- The mic LED (v2): "leave", "off", "on", "pulse"
+-- The mic LED: "leave", "off", "on", "pulse"
 function K.SetMic(mode)
     local m = K.MIC[mode] or 0
     if K.state.mic ~= m then K.state.mic = m; dirty = true end
@@ -1379,10 +1281,9 @@ function K.SetTrigRow(row)
     dirty = true
 end
 
--- A once light on the pad (v2 + the light row): its id 1-255, tint 0-31, strength 0-7, dots
+-- A once light on the pad (the light row): its id 1-255, tint 0-31, strength 0-7, dots
 -- 0-14 and mic 0-4 (0: the light's own)
 function K.LightCue(id, tint, strength, dots, mic)
-    if not K.V2() then return false end
     id = Int(id, 255)
     if id == 0 then return false end
     if not K.light then K.SetLight({ hold = 0 }) end
@@ -1403,9 +1304,6 @@ local function Start(item)
         K.light.cue, K.light.cueTint, K.light.cueStrength = c and c[1] or 0, c and c[2] or 0, c and c[3] or 0
         K.light.cueDots, K.light.cueMic = c and c[4] or 0, c and c[5] or 0
     end
-    -- (v1: one event id, a clip or a sound up to 255)
-    local v1 = s.sound ~= 0 and s.sound or s.touch
-    s.event = v1 <= 255 and v1 or 0
     active, frames, age, dirty = true, 0, 0, true
 end
 
@@ -1423,7 +1321,7 @@ function K.Step(elapsed)
             else
                 active = false
                 local s = K.state
-                s.event, s.gain, s.touch, s.sound = 0, 0, 0, 0   -- (seq kept: no new event)
+                s.gain, s.touch, s.sound = 0, 0, 0   -- (seq kept: no new event)
                 s.moment, s.open = 0, false
                 if K.light then K.light.cue, K.light.cueTint, K.light.cueStrength, K.light.cueDots, K.light.cueMic = 0, 0, 0, 0, 0 end
                 dirty = true
@@ -1439,8 +1337,8 @@ function K.Step(elapsed)
     return false
 end
 
--- What the compact strip carries this frame: the same rows, gated as when drawn apart, and Ten
--- Minute Goblin's row when it rides along
+-- What the compact strip carries this frame: each row while it is on, and Ten Minute Goblin's
+-- row when it rides along
 function K.CompactParts()
     return { state = K.state, light = K.LightRow(), trig = K.trig,
         spell = K.SpellRowOn() and (K.spell or { seq = K.spellSeq or 0 }) or nil,
@@ -1451,39 +1349,14 @@ function K.CompactParts()
         world = K.WorldOn() and K.MapRowOn() and K.WorldOf(K.map) or nil }
 end
 
--- Everything on screen again (the strip and its rows, or the compact line)
+-- The line on screen again
 function K.Redraw()
-    -- (the goblin row's place changes: the addon draws or hides its own row at once; its word of
-    -- the change is this redraw)
-    local carried = K.GoblinCarried()
-    if K.goblinCarried ~= carried then
-        K.goblinCarried = carried
-        local R = GoblinRow()
-        if R and R.Refresh then R.Refresh() end
-    end
     dirty = false
-    -- (WoW Helper's word on one line arrives with its data: the layout follows)
-    if (K.lineDrawn ~= nil and K.lineDrawn ~= K.OneLine()) or (K.spellDrawn ~= nil and K.spellDrawn ~= K.SpellRowOn())
-        or (K.mapDrawn ~= nil and K.mapDrawn ~= K.MapRowOn()) or (K.nodeDrawn ~= nil and K.nodeDrawn ~= K.NodeRowOn())
-        or (K.compactDrawn ~= nil and K.compactDrawn ~= K.CompactOn()) then
-        K.Layout()
-    end
-    if K.CompactOn() then
-        if K.DrawCompact then K.DrawCompact(K.EncodeCompact(K.CompactParts())) end
-        return
-    end
-    if K.Draw then K.Draw(K.V2() and K.EncodeV2(K.state) or K.Encode(K.state)) end
-    if K.DrawLight then K.DrawLight(K.V2() and K.LightRow() and K.EncodeLight(K.LightRow()) or nil) end
-    if K.DrawTrig then K.DrawTrig(K.V2() and K.trig and K.EncodeTrigRow(K.trig) or nil) end
-    if K.DrawSpell then K.DrawSpell(K.SpellRowOn() and K.EncodeSpellRow(K.spell or { seq = K.spellSeq or 0 }) or nil) end
-    if K.DrawMap then K.DrawMap(K.MapRowOn() and K.EncodeMapRow(K.map) or nil) end
-    if K.DrawNode then K.DrawNode(K.NodeRowOn() and K.EncodeNodeRow(K.nodes and K.nodes.list, K.NodeRowV2() and (K.prefs or {}) or nil) or nil) end
-    if K.DrawHold then K.DrawHold() end
-    if K.DrawCheck then K.DrawCheck() end
+    if K.DrawCompact then K.DrawCompact(K.EncodeCompact(K.CompactParts())) end
 end
 
 ---------------------------------------------------------------------------
--- The strip
+-- The strip: one line of 1 px cells from the exact bottom-left corner
 ---------------------------------------------------------------------------
 local frame, textures
 
@@ -1497,117 +1370,27 @@ local function PixelUnit()
 end
 K.PixelUnit = PixelUnit
 
-function K.CellSize()
-    local s = tonumber(DB().cell)
-    if not s or s < 1 or s > 16 then s = K.CELL end
-    return floor(s)
-end
-
-function K.SetCellSize(px)
-    DB().cell = Int(px, 16)
-    K.Layout()
-end
-
 function K.Layout()
     if not frame then return end
-    local unit = PixelUnit() * K.CellSize()
+    local unit = PixelUnit()
     frame:ClearAllPoints()
     frame:SetPoint("BOTTOMLEFT", nil, "BOTTOMLEFT", 0, 0)
-    local n = K.V2() and K.CELLS_V2 or K.CELLS
-    local line, spell, map, node = K.OneLine(), K.SpellRowOn(), K.MapRowOn(), K.NodeRowOn()
-    local compact = K.CompactOn()
-    K.lineDrawn, K.spellDrawn, K.mapDrawn, K.nodeDrawn, K.compactDrawn = line, spell, map, node, compact
-    -- compact: one line of up to 62 cells, the rows' own textures hidden (K.DrawCompact shows its own)
-    for i, tex in ipairs(K.compactTextures or {}) do
-        tex:ClearAllPoints()
-        tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * unit, 0)
-        tex:SetSize(unit, unit)
-        if not compact then tex:Hide() end
-    end
-    if compact then
-        frame:SetSize(unit * K.COMPACT_MAX, unit)
-        for _, list in ipairs({ textures, K.lightTextures, K.trigTextures, K.spellTextures, K.mapTextures, K.nodeTextures,
-            K.holdTextures, K.checkTextures }) do
-            for _, tex in ipairs(list or {}) do tex:Hide() end
-        end
-        return
-    end
-    frame:SetSize(unit * (line and (node and K.LINE_CELLS_NODE or map and K.LINE_CELLS_MAP or spell and K.LINE_CELLS_SPELL
-        or K.LINE_CELLS) or n), unit)
+    frame:SetSize(unit * K.COMPACT_MAX, unit)
     for i, tex in ipairs(textures) do
         tex:ClearAllPoints()
         tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * unit, 0)
         tex:SetSize(unit, unit)
-        tex:SetShown(i <= n)
-    end
-    -- the light row: one row up (inward from the bottom-left corner); one line: from cell 34
-    for i, tex in ipairs(K.lightTextures or {}) do
-        tex:ClearAllPoints()
-        if line then
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (K.LINE_LIGHT + i - 1) * unit, 0)
-        else
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * unit, unit)
-        end
-        tex:SetSize(unit, unit)
-    end
-    -- the trigger row: two rows up; one line: from cell 57
-    for i, tex in ipairs(K.trigTextures or {}) do
-        tex:ClearAllPoints()
-        if line then
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (K.LINE_TRIG + i - 1) * unit, 0)
-        else
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * unit, 2 * unit)
-        end
-        tex:SetSize(unit, unit)
-    end
-    -- the spell row: three rows up; one line: from cell 76
-    for i, tex in ipairs(K.spellTextures or {}) do
-        tex:ClearAllPoints()
-        if line then
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (K.LINE_SPELL + i - 1) * unit, 0)
-        else
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * unit, 3 * unit)
-        end
-        tex:SetSize(unit, unit)
-    end
-    -- the map row: four rows up; one line: from cell 89
-    for i, tex in ipairs(K.mapTextures or {}) do
-        tex:ClearAllPoints()
-        if line then
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (K.LINE_MAP + i - 1) * unit, 0)
-        else
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * unit, 4 * unit)
-        end
-        tex:SetSize(unit, unit)
-    end
-    if K.LayoutNodes then K.LayoutNodes(unit, line) end
-    if K.LayoutHold then K.LayoutHold(unit, line) end
-    if K.LayoutCheck then K.LayoutCheck(unit, line) end
-end
-
--- the node row: six rows up (the goblin row is five up); one line: from cell 117
-function K.LayoutNodes(unit, line)
-    for i, tex in ipairs(K.nodeTextures or {}) do
-        tex:ClearAllPoints()
-        if line then
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (K.LINE_NODE + i - 1) * unit, 0)
-        else
-            tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * unit, 6 * unit)
-        end
-        tex:SetSize(unit, unit)
     end
 end
 
 ---------------------------------------------------------------------------
--- The hold cells (WoW Helper's docs/PROTOCOL-V2.md): two cells seven rows up (one line: cells
--- 171-172) saying n, 0-10: cell A (16n, 255-16n, 90), cell B (255-16n, 16n, 165). While n is
--- 1-9, WoW Helper holds the chord Keys.CHORD .. n (Keys.lua binds them): a pad key's Focus UI,
--- Radial, Ping wheel or own game command, held as long as the key is. 10 is Talk: no chord,
--- WoW Helper records the microphone as long as it is drawn (its docs/VOICE.md). Drawn only
--- while the link is on and WoW Helper says it reads them (WowHelperData.holdCells = 1); 10
+-- The hold value (WoW Helper's docs/PROTOCOL-V2.md, "The hold cells"): n, 0-10, in the line's
+-- header. While n is 1-9, WoW Helper holds the chord Keys.CHORD .. n (Keys.lua binds them): a pad
+-- key's Focus UI, Radial, Ping wheel or own game command, held as long as the key is. 10 is Talk:
+-- no chord, WoW Helper records the microphone as long as it is drawn (its docs/VOICE.md). Carried
+-- only while the link is on and WoW Helper says it reads it (WowHelperData.holdCells = 1); 10
 -- only when it says it takes Talk (WowHelperData.talk = 1)
 ---------------------------------------------------------------------------
-K.LINE_HOLD = 171
 K.HOLD_MAX = 10
 K.HOLD_TALK = 10
 K.hold = 0
@@ -1619,33 +1402,12 @@ function K.TalkOn()
     local d = WowHelperData
     return K.HoldCellsOn() and d.talk == 1
 end
--- n's two colours, 0-1 each
-function K.HoldCells(n)
-    local v = 16 * n
-    return { { v / 255, (255 - v) / 255, 90 / 255 }, { (255 - v) / 255, v / 255, 165 / 255 } }
+-- The line redrawn at once (a hold or a check swap does not wait for the next frame)
+local function DrawNow()
+    dirty = true
+    if K.Enabled() and frame and frame:IsShown() then K.Redraw() end
 end
-function K.DrawHold()
-    -- (compact: the chord rides in the line's header, drawn at once as the cells were)
-    if K.CompactOn() then
-        dirty = true
-        if K.Enabled() and frame and frame:IsShown() then K.Redraw() end
-        return
-    end
-    local on = K.HoldCellsOn()
-    local cells = on and K.HoldCells(K.hold)
-    for i, tex in ipairs(K.holdTextures or {}) do
-        if cells then local c = cells[i]; tex:SetColorTexture(c[1], c[2], c[3], 1) end
-        tex:SetShown(on and true or false)
-    end
-end
-function K.LayoutHold(unit, line)
-    for i, tex in ipairs(K.holdTextures or {}) do
-        tex:ClearAllPoints()
-        if line then tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (K.LINE_HOLD + i - 1) * unit, 0)
-        else tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i - 1) * unit, 7 * unit) end
-        tex:SetSize(unit, unit)
-    end
-end
+function K.DrawHold() DrawNow() end
 -- Hold chord n (0: let go), drawn at once. A let-go waits till n has been on
 -- screen HOLD_FRAMES rendered frames (WoW Helper reads one a frame): a short tap
 -- is still seen (now: let go at once, the chord unwanted after all)
@@ -1671,47 +1433,18 @@ function K.HoldTick()
     end
 end
 
--- (the check pixel's pair: blue false red, blue; true blue, red)
-local function CheckCells(blue)
-    local red, bl = { 1, 0, 0 }, { 0, 0, 1 }
-    return blue and { bl, red } or { red, bl }
-end
-K.CheckCells = CheckCells
-
 ---------------------------------------------------------------------------
--- The check pixel (WoW Helper's docs/PROTOCOL-V2.md, "The check pixel"): a red|blue pair,
--- cells 2-3 of the hold cells' row (one line: 173-174), swapped for each "Check
--- minimap": WoW Helper puts the cursor on the minimap's next node dot, the game's tooltip shown.
--- Drawn only while WoW Helper says it reads it (WowHelperData.minimapCheck = 1)
+-- The check pixel (WoW Helper's docs/PROTOCOL-V2.md, "The check pixel"): one bit of the line's
+-- main fields, swapped for each "Check minimap": WoW Helper puts the cursor on the minimap's
+-- next node dot, the game's tooltip shown. Carried only while WoW Helper says it reads it
+-- (WowHelperData.minimapCheck = 1)
 ---------------------------------------------------------------------------
-K.LINE_CHECK = 173
 K.checkBlue = false
 function K.CheckPixelOn()
     local d = WowHelperData
-    return K.Enabled() and K.V2() and type(d) == "table" and d.minimapCheck == 1
+    return K.Enabled() and type(d) == "table" and d.minimapCheck == 1
 end
-function K.DrawCheck()
-    -- (compact: the swap rides in the line's main bits, drawn at once as the pair was)
-    if K.CompactOn() then
-        dirty = true
-        if K.Enabled() and frame and frame:IsShown() then K.Redraw() end
-        return
-    end
-    local on = K.CheckPixelOn()
-    local cells = on and CheckCells(K.checkBlue)
-    for i, tex in ipairs(K.checkTextures or {}) do
-        if cells then local c = cells[i]; tex:SetColorTexture(c[1], c[2], c[3], 1) end
-        tex:SetShown(on and true or false)
-    end
-end
-function K.LayoutCheck(unit, line)
-    for i, tex in ipairs(K.checkTextures or {}) do
-        tex:ClearAllPoints()
-        if line then tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (K.LINE_CHECK + i - 1) * unit, 0)
-        else tex:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", (i + 1) * unit, 7 * unit) end
-        tex:SetSize(unit, unit)
-    end
-end
+function K.DrawCheck() DrawNow() end
 -- The next node dot through WoW Helper; false: it doesn't read the pixel (nothing done)
 function K.AskCheck()
     if not K.CheckPixelOn() then return false end
@@ -1722,68 +1455,9 @@ end
 -- (the "Check minimap" action's macro: /run GamepadCompanionCheckMinimap())
 function GamepadCompanionCheckMinimap() return K.AskCheck() end
 
--- The node row's cells, or nil: hidden
-function K.DrawNode(cells)
-    for i, tex in ipairs(K.nodeTextures or {}) do
-        local c = cells and cells[i]
-        if c then tex:SetColorTexture(c[1], c[2], c[3], 1) end
-        tex:SetShown(c ~= nil)
-    end
-end
-
--- The trigger row's cells, or nil: hidden (one line with the spell or map row: black, so the
--- rows after it stay put)
-function K.DrawTrig(cells)
-    local pad = not cells and K.lineDrawn and (K.spellDrawn or K.mapDrawn)
-    for i, tex in ipairs(K.trigTextures or {}) do
-        local c = cells and cells[i] or (pad and { 0, 0, 0 }) or nil
-        if c then tex:SetColorTexture(c[1], c[2], c[3], 1) end
-        tex:SetShown(c ~= nil)
-    end
-end
-
--- The spell row's cells, or nil: hidden (one line with the map row: black, so the map row's
--- start stays put)
-function K.DrawSpell(cells)
-    local pad = not cells and K.lineDrawn and K.mapDrawn
-    for i, tex in ipairs(K.spellTextures or {}) do
-        local c = cells and cells[i] or (pad and { 0, 0, 0 }) or nil
-        if c then tex:SetColorTexture(c[1], c[2], c[3], 1) end
-        tex:SetShown(c ~= nil)
-    end
-end
-
--- The map row's cells, or nil: hidden
-function K.DrawMap(cells)
-    for i, tex in ipairs(K.mapTextures or {}) do
-        local c = cells and cells[i]
-        if c then tex:SetColorTexture(c[1], c[2], c[3], 1) end
-        tex:SetShown(c ~= nil)
-    end
-end
-
--- The light row's cells, or nil: hidden (no row: the game's lights). One line: a shorter
--- row (17 cells) padded to 23 with black, so the trigger row's start stays put
-function K.DrawLight(cells)
-    for i, tex in ipairs(K.lightTextures or {}) do
-        local c = cells and cells[i]
-        if cells and not c and K.lineDrawn then c = { 0, 0, 0 } end
-        if c then tex:SetColorTexture(c[1], c[2], c[3], 1) end
-        tex:SetShown(c ~= nil)
-    end
-end
-
-function K.Draw(cells)
-    if not textures then return end
-    for i, tex in ipairs(textures) do
-        local c = cells[i]
-        if c then tex:SetColorTexture(c[1], c[2], c[3], 1) end
-    end
-end
-
--- The compact line's cells (levels 0-7 a channel: level / 7), the cells past its end hidden
+-- The line's cells (levels 0-7 a channel: level / 7), the cells past its end hidden
 function K.DrawCompact(cells)
-    for i, tex in ipairs(K.compactTextures or {}) do
+    for i, tex in ipairs(textures or {}) do
         local c = cells and cells[i]
         if c then tex:SetColorTexture(c[1] / 7, c[2] / 7, c[3] / 7, 1) end
         tex:SetShown(c ~= nil)
@@ -1798,81 +1472,19 @@ local function Build()
     frame:SetScale(1)
     if frame.SetIgnoreParentScale then frame:SetIgnoreParentScale(true) end
     textures = {}
-    for i = 1, K.CELLS_V2 do
-        local tex = frame:CreateTexture(nil, "OVERLAY")
-        if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-        if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-        textures[i] = tex
-    end
-    K.lightTextures = {}
-    for i = 1, K.LIGHT_CELLS_V1 do
-        local tex = frame:CreateTexture(nil, "OVERLAY")
-        if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-        if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-        tex:Hide()
-        K.lightTextures[i] = tex
-    end
-    K.trigTextures = {}
-    for i = 1, K.TRIG_CELLS do
-        local tex = frame:CreateTexture(nil, "OVERLAY")
-        if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-        if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-        tex:Hide()
-        K.trigTextures[i] = tex
-    end
-    K.spellTextures = {}
-    for i = 1, K.SPELL_CELLS do
-        local tex = frame:CreateTexture(nil, "OVERLAY")
-        if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-        if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-        tex:Hide()
-        K.spellTextures[i] = tex
-    end
-    K.mapTextures = {}
-    for i = 1, K.MAP_CELLS do
-        local tex = frame:CreateTexture(nil, "OVERLAY")
-        if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-        if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-        tex:Hide()
-        K.mapTextures[i] = tex
-    end
-    K.nodeTextures = {}
-    for i = 1, K.NODE_CELLS do
-        local tex = frame:CreateTexture(nil, "OVERLAY")
-        if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-        if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-        tex:Hide()
-        K.nodeTextures[i] = tex
-    end
-    K.holdTextures = {}
-    for i = 1, 2 do
-        local tex = frame:CreateTexture(nil, "OVERLAY")
-        if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-        if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-        tex:Hide()
-        K.holdTextures[i] = tex
-    end
-    K.checkTextures = {}
-    for i = 1, 2 do
-        local tex = frame:CreateTexture(nil, "OVERLAY")
-        if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
-        if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
-        tex:Hide()
-        K.checkTextures[i] = tex
-    end
-    K.compactTextures = {}
     for i = 1, K.COMPACT_MAX do
         local tex = frame:CreateTexture(nil, "OVERLAY")
         if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
         if tex.SetTexelSnappingBias then tex:SetTexelSnappingBias(0) end
         tex:Hide()
-        K.compactTextures[i] = tex
+        textures[i] = tex
     end
+    K.compactTextures = textures
     frame:Hide()
     frame:SetScript("OnUpdate", function(_, elapsed) K.HoldTick(); K.Step(elapsed) end)
     frame:SetScript("OnEvent", function(_, event, name)
         if event == "ADDON_LOADED" then
-            if name == addonName then K.AutoOn(); K.Refresh() end
+            if name == addonName then K.ForgetOld(); K.AutoOn(); K.Refresh() end
             K.HookGoblin()   -- (Ten Minute Goblin, whichever loads first)
         else
             K.Layout()
@@ -1905,7 +1517,7 @@ function K.SetEnabled(on)
         K.hold, K.holdFrames, K.holdLetGo = 0, 0, false
         for i = #K.queue, 1, -1 do K.queue[i] = nil end
         active = false
-        K.state.event, K.state.gain, K.state.touch, K.state.sound = 0, 0, 0, 0
+        K.state.gain, K.state.touch, K.state.sound = 0, 0, 0
         K.state.left, K.state.right = OffTrigger(), OffTrigger()
         K.trig = nil
         dirty = true

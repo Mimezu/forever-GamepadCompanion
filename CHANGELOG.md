@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.91.0 (2026-11-30)
+
+- WoW Helper link: the strip is always the compact line with 1 px cells, the layout that works. Lab's Strip and Cell size choices are gone, with the stacked and one-line layouts and the old v1 strip; their saved values are cleared at load. Ten Minute Goblin's row always rides in the line (WoW Helper no longer needs to say so). What the line carries, and where, is unchanged
+
 ## 0.90.4 (2026-11-30)
 
 - Auction House pad: Circle on the Selling page now goes to the game's own Circle, which closes the auction house. Closing it from addon code made Blizzard's pad hand-back run tainted, and the pad stayed stuck until /reload (2026-11-30, 01:10)
