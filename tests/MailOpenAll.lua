@@ -18,8 +18,18 @@ local function Frame(name)
     function f:UnregisterEvent(e) self.events[e] = nil end
     function f:SetScript(k, fn) self.scripts[k] = fn end
     function f:GetScript(k) return self.scripts[k] end
-    function f:Show() self.shown = true end
-    function f:Hide() self.shown = false end
+    f.hooks = {}
+    function f:HookScript(k, fn) self.hooks[k] = fn end
+    function f:Show()
+        local was = self.shown
+        self.shown = true
+        if not was and self.hooks.OnShow then self.hooks.OnShow(self) end
+    end
+    function f:Hide()
+        local was = self.shown
+        self.shown = false
+        if was and self.hooks.OnHide then self.hooks.OnHide(self) end
+    end
     function f:IsShown() return self.shown end
     function f:IsVisible() return self.shown end
     if name then _G[name] = f end
@@ -30,6 +40,16 @@ CreateFrame = function(_, name) return Frame(name) end
 InCombatLockdown = function() return combat end
 UIErrorsFrame = { AddMessage = function(_, text) messages[#messages + 1] = text end }
 C_Container = { CalculateTotalNumberOfFreeBagSlots = function() return free end }
+-- override bindings: key -> { action, priority } per owner
+local overrides, claimed = {}, nil
+ClearOverrideBindings = function(owner) overrides[owner] = nil end
+SetOverrideBindingClick = function(owner, priority, key, name, button)
+    overrides[owner] = overrides[owner] or {}
+    overrides[owner][key] = { "CLICK " .. name .. ":" .. button, priority }
+end
+local function Bound(key)
+    for _, keys in pairs(overrides) do if keys[key] then return keys[key][1], keys[key][2] end end
+end
 
 -- The inbox: { money, cod, gm, items = n }
 local inbox
@@ -71,7 +91,9 @@ b:SetScript("OnUpdate", function(self, dt)
     end
 end)
 
-local ns = {}
+local barsOn = false
+local ns = { Shared = { Claim = function(keys, apply) claimed = { keys = keys, apply = apply } end },
+    PadBars = { Active = function() return barsOn end } }
 assert(loadfile(root .. "/MailOpenAll.lua"))("GamepadCompanion", ns)
 local M = ns.MailOpenAll
 local events, driver
@@ -156,6 +178,41 @@ b:Hide()
 -- Nothing opening: nothing driven
 Reset()
 check(not M.Step(1) and #taken == 0, "idle: nothing")
+
+-- Without gamepad mode (the pad bars on): □ clicks Open All while it shows
+Fire("MAIL_CLOSED")
+b:Hide()
+eq(Bound("PAD3"), nil, "closed: □ not ours")
+barsOn = true
+b:Show()
+Fire("MAIL_SHOW")
+local action, priority = Bound("PAD3")
+eq(action, "CLICK OpenAllMail:LeftButton", "pad bars, inbox open: □ clicks Open All")
+eq(priority, true, "with priority, over the bars' Interact")
+check(claimed and claimed.keys.PAD3 == action, "kept on top (Shared claim)")
+b:Hide()
+eq(Bound("PAD3"), nil, "the Send tab (button hidden): □ given back")
+b:Show()
+eq(Bound("PAD3"), action, "the inbox again: □ ours again")
+-- (Blizzard took the key: the claim binds it again)
+overrides = {}
+claimed.apply("PAD3")
+eq(Bound("PAD3"), action, "taken back after Blizzard's rebind")
+-- combat: given back at once, ours again after
+Fire("PLAYER_REGEN_DISABLED")
+eq(Bound("PAD3"), nil, "combat: □ back to the bars")
+check(not claimed.keys.PAD3, "combat: no claim")
+Fire("PLAYER_REGEN_ENABLED")
+eq(Bound("PAD3"), action, "after combat: □ Open All again")
+Fire("MAIL_CLOSED")
+b:Hide()
+eq(Bound("PAD3"), nil, "mailbox closed: □ back to the bars")
+-- gamepad mode (no pad bars): the game's own □ prompt, never ours
+barsOn = false
+b:Show()
+Fire("MAIL_SHOW")
+eq(Bound("PAD3"), nil, "gamepad mode: □ is the game's")
+Fire("MAIL_CLOSED")
 
 io.write(("%d checks, %d failures\n"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

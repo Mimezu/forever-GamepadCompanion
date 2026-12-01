@@ -69,13 +69,78 @@ local driver = CreateFrame("Frame")
 driver:Hide()
 driver:SetScript("OnUpdate", function(_, dt) M.Step(dt) end)
 
+-- Without gamepad mode (the pad bars on: PadBars), Open All is a plain button
+-- and □ is the bars' Interact. While the inbox shows the button, □ clicks it:
+-- a priority binding of ours on Blizzard's own button (their click; nothing of
+-- theirs called from here). Out of combat; given back when it hides.
+M.KEY = _G.GAMEPAD_FACE_LEFT or "PAD3"
+M.ACTION = "CLICK OpenAllMail:LeftButton"
+
+local owner = CreateFrame("Frame")
+local claim = {}   -- key -> our action while bound (Shared keeps it on top)
+local bound = false
+function M.IsBound() return bound end
+
+-- □ wanted on Open All now: the pad bars on, the button in view, no fight
+function M.Want()
+    local b = Button()
+    if type(b) ~= "table" or InCombat() then return false end
+    local bars = ns.PadBars
+    if not (bars and Call(bars.Active)) then return false end
+    return Call(b.IsVisible, b) and true or false
+end
+
+-- (force: bound again even when it looks bound: Blizzard took the key)
+function M.Bind(force)
+    if InCombat() then return false end
+    local want = M.Want()
+    if want == bound and not force then return true end
+    ClearOverrideBindings(owner)
+    claim[M.KEY] = nil
+    bound = false
+    if want then
+        SetOverrideBindingClick(owner, true, M.KEY, "OpenAllMail", "LeftButton")
+        claim[M.KEY] = M.ACTION
+        bound = true
+    end
+    return true
+end
+if ns.Shared and ns.Shared.Claim then ns.Shared.Claim(claim, function() M.Bind(true) end) end
+
+local hooked = false
+local function Hook()
+    local b = Button()
+    if hooked or not (type(b) == "table" and b.HookScript) then return end
+    hooked = true
+    b:HookScript("OnShow", function() M.Bind() end)
+    b:HookScript("OnHide", function() M.Bind() end)
+end
+
+local function Soon(fn)
+    if C_Timer and C_Timer.After then C_Timer.After(0, fn) else fn() end
+end
+
 local events = CreateFrame("Frame")
-for _, event in ipairs({ "MAIL_SHOW", "MAIL_CLOSED" }) do pcall(events.RegisterEvent, events, event) end
+for _, event in ipairs({ "MAIL_SHOW", "MAIL_CLOSED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do
+    pcall(events.RegisterEvent, events, event)
+end
 events:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_DISABLED" then
+        -- (the last moment before combat locks bindings: □ back to the bars)
+        if bound then ClearOverrideBindings(owner) end
+        claim[M.KEY] = nil
+        bound = false
+        return
+    end
+    if event == "PLAYER_REGEN_ENABLED" then M.Bind(); return end
     if event == "MAIL_SHOW" then
         driver:Show()
+        Hook()
+        -- (the mail window shows after the event: a frame later)
+        Soon(function() M.Bind() end)
     else
         M.Stop()
         driver:Hide()
+        M.Bind()
     end
 end)

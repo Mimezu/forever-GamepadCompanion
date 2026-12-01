@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.91.2 (2026-11-30)
+
+- Without gamepad mode (the pad bars on), Square at the mailbox opens all mail while the inbox shows Open All. In gamepad mode the game's own Square prompt does it, as before
+
 ## 0.91.1 (2026-11-30)
 
 - Fewer short freezes (50-130 ms): any camera setting change (autorun's camera turn, the L1 + R1 zoom, the camera pitch, other addons) made the bars, the pad keys and the touchpad rebind everything. They now rebind only when a gamepad setting changes. How autorun turns is unchanged
