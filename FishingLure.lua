@@ -267,7 +267,7 @@ end
 -- A skill-up message's new Fishing skill, or nil. fmt: the game's
 -- SKILL_RANK_UP ("Your skill in %s has increased to %d.")
 function L.SkillUp(message, fmt, fishing)
-    if type(message) ~= "string" then return nil end
+    if type(message) ~= "string" or (issecretvalue and issecretvalue(message)) then return nil end
     fmt = type(fmt) == "string" and fmt or "Your skill in %s has increased to %d."
     local pattern = fmt:gsub("([%(%)%.%[%]%*%+%-%?%^%$])", "%%%1"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
     local name, rank = message:match(pattern)
