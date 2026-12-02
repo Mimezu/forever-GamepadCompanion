@@ -173,6 +173,8 @@ GamepadCompanionCharDB = { version = 1 }   -- (an existing character: the code's
 EventRegistry = { RegisterCallback = function() end }
 Enum = { EncounterLootDropRollState = { NeedMainSpec = 0, NeedOffSpec = 1, Transmog = 2, Greed = 3, NoRoll = 4, Pass = 5 } }
 function methods:CreateMaskTexture() return new("Texture", nil, self) end
+function methods:SetFrameStrata(s) self.strata = s end
+function methods:GetFrameStrata() return self.strata or "MEDIUM" end
 for _, file in ipairs({ "Profiles.lua", "Model.lua", "Shared.lua", "TouchModel.lua", "Gestures.lua", "OptionsSkin.lua", "Window.lua", "Rumble.lua", "Haptics.lua", "Timing.lua", "Volume.lua",
     "HapticsLab.lua", "HelperLink.lua", "TriggerRules.lua", "Stack.lua", "Hush.lua", "LightPresets.lua", "Lights.lua", "HelperCues.lua", "FullFeel.lua", "TriggerStack.lua", "HapticsDebug.lua", "Battery.lua", "Staircase.lua", "HapticsUI.lua",
     "FishingJournal.lua", "FishingToast.lua", "MealFoods.lua", "MealCard.lua", "DungeonToasts.lua", "CardsPage.lua" }) do
@@ -224,8 +226,16 @@ click(pg.mine); assert(D.ChatMine() == false, "own lines off")
 assert(pg.Preview() == true and pg.Previewing(), "preview on")
 assert(#D.lines == 2, "preview: the chat sample")
 assert(D.LootPhase() ~= nil, "preview: the loot sample")
+local lootCard = _G.GamepadCompanionLootCard
+assert(lootCard:GetFrameStrata() == "DIALOG", "preview: the samples over the window (HIGH)")
+local why = ns.FishingToast.Why()
+assert(why[1]:find("size 100%%") and why[1]:find("paper 100%%"), "why: the look " .. why[1])
+local found = false
+for _, line in ipairs(why) do if line:find("^loot: shown") then found = true end end
+assert(found, "why: the loot card shown")
 pg.Preview(false)
 assert(not pg.Previewing(), "preview off")
+assert(lootCard:GetFrameStrata() == "MEDIUM", "preview off: the samples back on their own layer")
 pg.Preview(true)
 ns.Shell.AddPage({ key = "other", name = "Other", order = 8, build = function() end })
 ns.Shell.Open("other")

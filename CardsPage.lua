@@ -48,6 +48,9 @@ local function Samples(on)
     for _, mod in ipairs({ ns.FishingToast, ns.MealCard, ns.DungeonToasts }) do
         if mod and mod.EditMode then pcall(mod.EditMode, on) end
     end
+    -- (over the window while shown: under it, they were hidden)
+    local T = ns.FishingToast
+    if T and T.Lift then T.Lift(on) end
 end
 function pg.Preview(on)
     if on == nil then on = not previewing end

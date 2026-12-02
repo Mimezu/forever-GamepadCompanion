@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.93.2 (2026-12-01)
+
+- Cards › Preview: the samples now show over the settings window. They were drawn under it (it sits on a higher layer in the screen's middle), so Preview and Size / Paper on them looked like nothing happened. They go back to their own layer when Preview stops
+- `/gpc cards why`: the look as set and each card now (shown, alpha, size, layer, Cinematic)
+
 ## 0.93.1 (2026-12-01)
 
 - Party chat: Where (Dungeons, Everywhere). Everywhere shows the chat card outside dungeons too, with the same channels and Cinematic switch. Dungeons stays the default

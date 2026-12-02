@@ -745,6 +745,7 @@ local commandHelp = {
     "/gpc light  moments: light",
     "/gpc hush  on | off | resting",
     "/gpc gestures | setup | cards  their tab",
+    "/gpc cards why  the cards' look, each card now",
     "/gpc lab  tuning and probes",
     "/gpc debug  why it vibrates",
     "/gpc perf  Moments timing",
@@ -814,6 +815,10 @@ SlashCmdList.GAMEPADCOMPANION = function(message)
     end
     if (command == "light" or command == "moments") and API.OpenMoments then
         API.OpenMoments(command == "light" and "light" or nil)
+        return
+    end
+    if command == "cards" and rest:lower() == "why" and ns.FishingToast and ns.FishingToast.Why then
+        for _, line in ipairs(ns.FishingToast.Why()) do Say(line) end
         return
     end
     if (command == "gestures" or command == "setup" or command == "cards" or command == "lab") and API.OpenPage then

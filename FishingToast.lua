@@ -327,6 +327,36 @@ function T.ApplyLook()
     for _, s in ipairs(slips) do if s.SetScale then s:SetScale(T.Scale()) end end
 end
 
+-- The Cards tab's Preview: the slips over the settings window (HIGH, in the screen's middle;
+-- under it the samples were hidden) while on; their own layer after
+function T.Lift(on)
+    for _, s in ipairs(slips) do
+        if on then
+            if not s.gpcStrata then s.gpcStrata = s:GetFrameStrata() end
+            s:SetFrameStrata("DIALOG")
+        elseif s.gpcStrata then
+            s:SetFrameStrata(s.gpcStrata)
+            s.gpcStrata = nil
+        end
+    end
+end
+
+-- /gpc cards why: the look as set, then each slip made so far as it is now
+function T.Why()
+    local look = T.Look()
+    local out = { ("look: size %d%%  paper %d%%  linger %s  Cinematic %s"):format(math.floor(T.Scale() * 100 + 0.5),
+        math.floor(T.Solid() * 100 + 0.5), tostring(look.stay or "normal"), T.Cinematic() and "on" or "off") }
+    local function Get(s, m) local ok, v = pcall(s[m], s); if ok then return v end end
+    for _, s in ipairs(slips) do
+        local alpha, scale = tonumber(Get(s, "GetAlpha")) or -1, tonumber(Get(s, "GetScale")) or -1
+        out[#out + 1] = ("%s: %s  alpha %.2f  scale %.2f  %s  %s"):format(tostring(s.gpcCard),
+            Get(s, "IsShown") and "shown" or "hidden", alpha, scale, tostring(Get(s, "GetFrameStrata")),
+            T.InCinematic(s.gpcCard) and "in Cinematic" or "not in Cinematic")
+    end
+    if #slips == 0 then out[#out + 1] = "no card shown yet this session" end
+    return out
+end
+
 ---------------------------------------------------------------------------
 -- Motion: a slip rises 10 px into place as it shows (0.35 s), holds, drifts
 -- up 6 more as it fades (0.6 s). Shown again while it shows: the words change
@@ -341,6 +371,7 @@ local function Ease(x) return x * x end
 
 function T.Motion(slip, anchor, key)
     slips[#slips + 1] = slip
+    slip.gpcCard = key
     local phase, t, hold, lift = nil, 0, 4, nil   -- phase: "in", "hold", "out"
     local held = false                             -- Edit Mode's sample: stays
     local m = {}
