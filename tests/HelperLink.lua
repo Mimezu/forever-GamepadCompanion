@@ -1164,7 +1164,7 @@ do
     assert(#c == 68 and c[5][2] == 7 and c[5][3] == 7 and c[6][2] == 6, "every row, the goblin row and the world: 68 cells, flags 1 and 2 in cell 5")
     c[6][2] = 0
     assert(select(2, K.DecodeCompact(c)) == "value", "second header without a flag")
-    c = K.EncodeCompact(bareG); c[6][3] = 1
+    c = K.EncodeCompact(bareG); c[6][3] = 2   -- (blue bit 0 is the herb flag since 0.94.1; bit 1 unknown)
     assert(select(2, K.DecodeCompact(c)) == "value", "a flag this reader does not know")
     c = K.EncodeCompact(bareG); c[#c] = nil
     assert(select(2, K.DecodeCompact(c)) == "length", "goblin line a cell short")
@@ -1249,14 +1249,14 @@ do
     keptFixture("helperlink-compact-first-vectors.txt", 8, 130)
     keptFixture("helperlink-compact-goblin-vectors.txt", 9, 260)
 
-    -- live: always the compact line; one line of 68 cells at most, levels drawn as level / 7; the
+    -- live: always the compact line; one line of 74 cells at most, levels drawn as level / 7; the
     -- hold and the check pixel ride in it, redrawn at once
     local data = WowHelperData
     WowHelperData = { lightRow = 1, spellRow = true, holdCells = 1, minimapCheck = 1 }
     K.SetEnabled(true)
     K.MarkDirty(); K.Step(0)
     local unit = K.frame.height
-    assert(math.abs(K.frame.width - 68 * unit) < 1e-6, "68 cells wide")
+    assert(math.abs(K.frame.width - K.COMPACT_MAX * unit) < 1e-6 and K.COMPACT_MAX == 74, "74 cells wide (each herb's choice along)")
     local ct = K.compactTextures
     assert(math.abs(ct[2].points[1][4] - unit) < 1e-6 and ct[2].points[1][5] == 0, "cells along the line")
     local drawnCells = lineCells
@@ -1376,6 +1376,40 @@ do
     K.SetEnabled(false)
     print("PASS: compact strip: " .. compactcount .. " lines byte-identical to the rows, " .. compactflips .. " level changes caught, 17-68 cells, "
         .. goblincross .. " goblin rows agreed with Ten Minute Goblin's coder, live")
+end
+
+-- Each herb's choice (the second header's third section, with a version 2 node row): its own
+-- coder and WoW Helper's agree on a fixed line (src/protocol3.rs gpc_herb_line)
+do
+    local herbs = {}
+    for i = 1, K.HERB_COUNT do herbs[i] = (i * 7) % 3 end
+    local prefs = { mode = {}, gatherable = {} }
+    for k = 0, K.NODE_SLOTS - 1 do prefs.mode[k], prefs.gatherable[k] = k % 3, k % 4 ~= 0 end
+    local parts = { state = { seq = 3, left = { mode = 0, start = 0, finish = 0, force = 0 },
+        right = { mode = 0, start = 0, finish = 0, force = 0 }, gain = 0, touch = 0, sound = 0, level = 0, side = 0,
+        intensity = 4, seed = 0, mic = 0, moment = 0, open = false }, hold = 2, check = true,
+        node = { nodes = { { dx = 30, dy = -45, kind = 15, wanted = true, gatherable = true } }, prefs = prefs },
+        herbs = herbs }
+    local cells = K.EncodeCompact(parts)
+    local n, ncells = K.CompactLength(16, 4)
+    assert(#cells == ncells, "the herb line's length: " .. #cells .. " for " .. ncells)
+    assert(cells[5][2] >= 4 and cells[5][3] == 7, "a second header cell carries the herb flag")
+    local back = assert(K.DecodeCompact(cells))
+    for i = 1, K.HERB_COUNT do assert(back.herbs[i] == herbs[i], "herb " .. i) end
+    assert(back.node.prefs.mode[13] == 13 % 3, "the herb slot still there")
+    -- (without a version 2 node row: no herb section, the line as it was)
+    local alone = K.EncodeCompact({ state = parts.state, hold = 2, herbs = herbs })
+    assert(#alone == K.CompactLength(0, 0) and not K.DecodeCompact(alone).herbs or select(2, K.CompactLength(0, 0)) == #alone,
+        "herbs alone: dropped")
+    assert(K.DecodeCompact(alone).herbs == nil, "herbs alone: none read")
+    -- every section: the longest line
+    local _, most = K.CompactLength(31, 7)
+    assert(most == K.COMPACT_MAX, "74 cells at most: " .. most)
+    -- the fixed line, for WoW Helper's test
+    local t = {}
+    for i, c in ipairs(cells) do t[i] = c[1] .. c[2] .. c[3] end
+    herbLine = table.concat(t)
+    print("PASS: each herb's choice: the line (" .. #cells .. " cells) " .. herbLine)
 end
 
 print("HelperLink: ok (" .. v2count .. " v2 vectors, " .. trigcount .. " trigger vectors, " .. fallcount .. " fall vectors, " .. emotecount .. " emote vectors, " .. mapcount .. " map vectors, " .. compactcount .. " compact lines)")

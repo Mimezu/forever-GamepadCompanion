@@ -534,15 +534,21 @@ end
 -- WoW Helper's docs/NODE-COMPASS.md), 47 bits, with the map row: zone (uiMapID) 11, east 16 and
 -- north 16 (the character in world yards, half a yard a step, wrapping at 32768 yd), position
 -- known 1, minimap 2 (0 shown, 1 faded by an addon, 2 hidden), moving 1; 68 cells at most.
+-- Each herb's choice (the second header's third flag), with a version 2 node row only: the 28
+-- listed herbs' choices, 2 bits each in S.HERBS' order (0 show, 1 track, 2 mute), 56 bits; drawn
+-- only when WoW Helper says it reads them (WowHelperData.nodeRow 3: an older one would refuse
+-- the line) and a herb has a choice of its own (NodeSense.HerbModes); 74 cells at most.
 ---------------------------------------------------------------------------
 K.COMPACT_LEVELS = 8
 K.COMPACT_HEAD = { { 7, 0, 7 }, { 7, 7, 0 }, { 1, 3, 5 }, { 6, 4, 2 } }
-K.COMPACT_MIN, K.COMPACT_MAX = 17, 68
+K.COMPACT_MIN, K.COMPACT_MAX = 17, 74
 K.COMPACT_EXT = 15   -- the hold nibble that says a second header cell follows
-local CBITS = { head = 9, ext = 9, main = 89, light = 53, trig = 42, spell = 26, map = 70, node = 148, goblin = 60, world = 47, crc = 16 }
+K.HERB_COUNT = 28
+local CBITS = { head = 9, ext = 9, main = 89, light = 53, trig = 42, spell = 26, map = 70, node = 148, goblin = 60, world = 47,
+    herbs = 2 * K.HERB_COUNT, crc = 16 }
 K.COMPACT_BITS = CBITS
 local CSECTIONS = { "light", "trig", "spell", "map", "node" }
-local XSECTIONS = { "goblin", "world" }   -- the second header's flags, in order
+local XSECTIONS = { "goblin", "world", "herbs" }   -- the second header's flags, in order
 
 -- CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, not reflected). Check value: "123456789" -> 0x29B1
 function K.Crc16(bytes)
@@ -608,6 +614,12 @@ end
 -- known, minimap, moving } or nil) } -> cells of { r, g, b } levels 0-7
 function K.EncodeCompact(parts)
     parts = parts or {}
+    -- (each herb's choice only with a version 2 node row: WoW Helper refuses it alone)
+    if parts.herbs and not (parts.node and parts.node.prefs) then
+        local copy = {}
+        for k, v in pairs(parts) do copy[k] = v end
+        copy.herbs, parts = nil, copy
+    end
     local bits = {}
     local flags, xflags = 0, 0
     for i, name in ipairs(CSECTIONS) do
@@ -735,6 +747,10 @@ function K.EncodeCompact(parts)
         Put(bits, at + 46, w.moving and 1 or 0, 1)
         at = at + CBITS.world
     end
+    if parts.herbs then
+        for i = 1, K.HERB_COUNT do Put(bits, at + 2 * (i - 1), Int(parts.herbs[i], 2), 2) end
+        at = at + CBITS.herbs
+    end
     Put(bits, at, Crc16Bits(bits, at), 16)
     at = at + CBITS.crc
     local cells = {}
@@ -849,6 +865,16 @@ function K.DecodeCompact(cells)
             known = Get(bits, at + 43, 1) == 1, minimap = Get(bits, at + 44, 2), moving = Get(bits, at + 46, 1) == 1 }
         at = at + CBITS.world
     end
+    if floor(xflags / 4) % 2 == 1 then
+        if not (out.node and out.node.prefs) then return nil, "value" end
+        out.herbs = {}
+        for i = 1, K.HERB_COUNT do
+            local v = Get(bits, at + 2 * (i - 1), 2)
+            if v == 3 then return nil, "value" end
+            out.herbs[i] = v
+        end
+        at = at + CBITS.herbs
+    end
     return out
 end
 
@@ -961,6 +987,11 @@ function K.NodeRowV2()
     local d = WowHelperData
     return type(d) == "table" and type(d.nodeRow) == "number" and d.nodeRow >= 2
 end
+-- Each herb's choice: only to a WoW Helper that reads them (nodeRow 3)
+function K.HerbChoicesOn()
+    local d = WowHelperData
+    return type(d) == "table" and type(d.nodeRow) == "number" and d.nodeRow >= 3
+end
 function K.NodeRowOn()
     local d = WowHelperData
     return K.MapRowOn() and type(d) == "table" and (K.NodeRowV2() or (d.nodeRow == 1 and K.nodes ~= nil))
@@ -973,9 +1004,11 @@ function K.SetNodePrefs(p)
     for k = 0, K.NODE_SLOTS - 1 do
         parts[#parts + 1] = (p and p.mode and p.mode[k] or 0) .. ((p and p.gatherable and p.gatherable[k] == false) and "x" or "")
     end
+    local herbs = p and p.herbs
+    if herbs then parts[#parts + 1] = "h" .. table.concat(herbs, "") end
     local key = table.concat(parts, ",")
     if K.prefs and K.prefs.key == key then return end
-    K.prefs = { key = key, mode = p and p.mode or {}, gatherable = p and p.gatherable or {} }
+    K.prefs = { key = key, mode = p and p.mode or {}, gatherable = p and p.gatherable or {}, herbs = herbs }
     dirty = true
 end
 
@@ -1346,7 +1379,8 @@ function K.CompactParts()
         node = K.NodeRowOn() and { nodes = K.nodes and K.nodes.list, prefs = K.NodeRowV2() and (K.prefs or {}) or nil } or nil,
         hold = K.HoldCellsOn() and K.hold or 0, check = K.CheckPixelOn() and K.checkBlue or false,
         goblin = K.GoblinFields(),
-        world = K.WorldOn() and K.MapRowOn() and K.WorldOf(K.map) or nil }
+        world = K.WorldOn() and K.MapRowOn() and K.WorldOf(K.map) or nil,
+        herbs = K.NodeRowOn() and K.NodeRowV2() and K.HerbChoicesOn() and K.prefs and K.prefs.herbs or nil }
 end
 
 -- The line on screen again

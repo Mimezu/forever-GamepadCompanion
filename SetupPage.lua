@@ -31,7 +31,7 @@ pg.GAP = 10
 pg.COLUMNS = {
     { { "helper", 190 }, { "range", 190 }, { "timing", 196 } },
     { { "base", 320 }, { "triggers", 110 }, { "camera", 110 } },
-    { { "fishing", 190 }, { "nodes", 130 }, { "bags", 110 } },
+    { { "fishing", 190 }, { "nodes", 140 }, { "bags", 110 } },
 }
 -- key -> { x, y, w, h }
 function pg.Layout()
@@ -560,8 +560,139 @@ end
 
 ---------------------------------------------------------------------------
 -- Nodes: the node compass's arrows named and coloured (NodeSense.lua, experimental): on or
--- off, and each kind shown, tracked (a halo on its arrow) or muted (no arrow once known)
+-- off, and each kind shown, tracked (a halo on its arrow) or muted (no arrow once known), in two
+-- popups: Ores (each vein) and Herbs (all at once, then each herb). One view each, a row a
+-- kind, its name dimmed above your skill. The card: how many are tracked and muted
 ---------------------------------------------------------------------------
+local MODE_LABELS = { show = "Show", track = "Track", mute = "Mute" }
+-- A kind's words: "copper vein" -> "Copper", "khadgar's whisker" -> "Khadgar's Whisker"
+local function KindName(name)
+    name = name:gsub(" vein$", ""):gsub(" deposit$", ""):gsub(" mineral$", "")
+    return (name:gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end))
+end
+pg.KindName = KindName
+
+-- The kinds a popup offers: { kind, label, need (skill) }
+function pg.NodeKinds(which)
+    local NS, out = ns.NodeSense, {}
+    if which == "ores" then
+        for _, o in ipairs(NS.ORES) do out[#out + 1] = { o[2], KindName(o[1]), o[3] } end
+    else
+        for i, h in ipairs(NS.HERBS) do out[#out + 1] = { NS.HerbKind(i), KindName(h[1]), h[2] } end
+    end
+    return out
+end
+
+-- "Track 6 · Mute 2", or "All shown"
+function pg.NodeSummary(which)
+    local NS, track, mute = ns.NodeSense, 0, 0
+    for _, k in ipairs(pg.NodeKinds(which)) do
+        local m = NS.Mode(k[1])
+        if m == "track" then track = track + 1 elseif m == "mute" then mute = mute + 1 end
+    end
+    if track == 0 and mute == 0 then return "All shown" end
+    local parts = {}
+    if track > 0 then parts[#parts + 1] = "Track " .. track end
+    if mute > 0 then parts[#parts + 1] = "Mute " .. mute end
+    return table.concat(parts, "  ·  ")
+end
+
+-- One kind's row on f at x, y: its name, then Show / Track / Mute; set(mode), get() -> mode
+local ROW_H, NAME_W, SEG_W = 30, 150, 62
+local function KindRow(f, x, y, label, get, set)
+    local row = { name = S.Text(f, label, x, y - 6, NAME_W - 8, 12, YELLOW) }
+    row.name:SetWordWrap(false)
+    S.Segments(f, x + NAME_W - 1, y + 1, { SEG_W, SEG_W, SEG_W }, 24)
+    row.buttons = {}
+    for i, m in ipairs(ns.NodeSense.MODES) do
+        row.buttons[m] = S.Segment(f, MODE_LABELS[m], x + NAME_W + (i - 1) * SEG_W, y, SEG_W, function()
+            set(m)
+            if f.Paint then f.Paint() end
+            Refresh()
+        end, 11, 24)
+    end
+    function row.Paint(dim)
+        local mode = get()
+        for m, b in pairs(row.buttons) do S.SetSelected(b, m == mode) end
+        local c = dim and DIM or YELLOW
+        row.name:SetTextColor(c[1], c[2], c[3])
+    end
+    return row
+end
+
+-- The popups: made the first time each opens, over the window's middle
+local pops = {}
+local ROW_W = NAME_W + 3 * SEG_W
+function pg.NodePopup(which)
+    local NS = ns.NodeSense
+    if pops[which] then return pops[which] end
+    local kinds = pg.NodeKinds(which)
+    local herbs = which == "herbs"
+    local cols = herbs and 2 or 1
+    local perCol = math.ceil(#kinds / cols)
+    local top = herbs and -86 or -48
+    local f = CreateFrame("Frame", herbs and "GamepadCompanionNodeHerbs" or "GamepadCompanionNodeOres", Shell.Window())
+    f:SetFrameStrata("DIALOG")
+    f:SetToplevel(true)
+    f:EnableMouse(true)
+    f:SetSize(cols * ROW_W + (cols - 1) * 28 + 32, -top + perCol * ROW_H + 40)
+    f:SetPoint("CENTER", Shell.Window(), "CENTER", 0, 0)
+    S.Panel(f)
+    S.Text(f, herbs and "Herbs" or "Ores", 14, -12, 300, 13, YELLOW)
+    f:Hide()
+    S.Popup(f, f:GetName(), { outside = true })
+    f.rows = {}
+    local skill = herbs and NS.HerbSkill or NS.MiningSkill
+    -- (Herbs: every herb at once first, each herb's own choice after)
+    if herbs then
+        local all = KindRow(f, 16, -46, "All herbs", function()
+            local first
+            for _, k in ipairs(kinds) do
+                local m = NS.Mode(k[1])
+                if first == nil then first = m elseif m ~= first then return nil end
+            end
+            return first
+        end, function(m) NS.SetAllHerbs(m) end)
+        f.all = all
+        local rule = f:CreateTexture(nil, "BORDER")
+        rule:SetPoint("TOPLEFT", 14, -78); rule:SetPoint("TOPRIGHT", -14, -78); rule:SetHeight(1)
+        rule:SetColorTexture(0.68, 0.5, 0.26, 0.35)
+    end
+    for i, k in ipairs(kinds) do
+        local col, r = math.floor((i - 1) / perCol), (i - 1) % perCol
+        local row = KindRow(f, 16 + col * (ROW_W + 28), top - r * ROW_H, k[2],
+            function() return NS.Mode(k[1]) end, function(m) NS.SetMode(k[1], m) end)
+        row.kind, row.need = k[1], k[3]
+        for _, b in pairs(row.buttons) do S.Tooltip(b, k[2], k[3] > 1 and ("Skill " .. k[3]) or nil) end
+        f.rows[#f.rows + 1] = row
+    end
+    -- (each herb's own choice needs a WoW Helper that reads it; the herbs' one works with any)
+    if herbs then
+        f.note = S.Text(f, "Needs newer WoW Helper", 16, -(f:GetHeight() - 26), 400, 11, DIM)
+    end
+    function f.Paint()
+        local ok, have = pcall(skill)
+        if not ok then have = nil end
+        for _, row in ipairs(f.rows) do row.Paint(have ~= nil and row.need > have) end
+        if f.all then f.all.Paint(false) end
+        if f.note then
+            local K = ns.HelperLink
+            f.note:SetShown(not (K and K.HerbChoicesOn and K.HerbChoicesOn()) and NS.HerbModes() ~= nil)
+        end
+    end
+    f:SetScript("OnShow", f.Paint)
+    pops[which] = f
+    return f
+end
+
+function pg.OpenNodes(which)
+    local f = pg.NodePopup(which)
+    if f:IsShown() then f:Hide() return end
+    for k, other in pairs(pops) do if k ~= which then other:Hide() end end
+    f:Show()
+    f.Paint()
+end
+
 local function BuildNodes(frame)
     local NS = ns.NodeSense
     if not NS then return end
@@ -572,49 +703,20 @@ local function BuildNodes(frame)
         if self:GetChecked() then ns.Shared.CharDB().nodeSense = nil else ns.Shared.CharDB().nodeSense = false end
     end, cw - 40)
     S.Tooltip(names, "Name the arrows", "Experimental · WoW Helper colours them")
-    -- each kind: < its name >, then Show / Track / Mute
-    local kinds = {}
-    for _, o in ipairs(NS.ORES) do
-        local label = o[1]:gsub(" vein$", ""):gsub(" deposit$", ""):gsub(" mineral$", ""):gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end)
-        kinds[#kinds + 1] = { o[2], label }
+    local lines = {}
+    for i, which in ipairs({ "ores", "herbs" }) do
+        local by = -70 - (i - 1) * 30
+        local b = S.NewButton(card, which == "ores" and "Ores" or "Herbs", 12, by, 110, function() pg.OpenNodes(which) end,
+            nil, 12, 26)
+        S.Tooltip(b, which == "ores" and "Ores" or "Herbs", "Show, Track, Mute")
+        pg["nodes" .. which] = b
+        lines[which] = S.Text(card, "", 134, by - 7, cw - 146, 11, GREY)
+        lines[which]:SetWordWrap(false)
     end
-    kinds[#kinds + 1] = { NS.HERB, "Herbs" }
-    kinds[#kinds + 1] = { NS.TREASURE, "Treasure" }
-    local at = 1
-    local name = S.Text(card, "", 36, -76, 104, 12, YELLOW)
-    if name.SetJustifyH then name:SetJustifyH("CENTER") end
-    local function Step(dir)
-        at = (at - 1 + dir) % #kinds + 1
-        Refresh()
-    end
-    local prev = S.NewButton(card, "<", 10, -70, 24, function() Step(-1) end, nil, 13, 24)
-    local nextB = S.NewButton(card, ">", 142, -70, 24, function() Step(1) end, nil, 13, 24)
-    local modes, labels = {}, { show = "Show", track = "Track", mute = "Mute" }
-    local bw = floor((cw - 180) / 3)
-    for i, m in ipairs(NS.MODES) do
-        modes[m] = S.NewButton(card, labels[m], 172 + (i - 1) * bw, -70, bw, function()
-            NS.SetMode(kinds[at][1], m)
-            Refresh()
-        end, nil, 12, 24)
-    end
-    S.Tooltip(modes.track, "Track", "A halo on its arrow")
-    S.Tooltip(modes.mute, "Mute", "No arrow once known")
-    -- (what is tracked and muted, at a glance)
-    local sum = S.Text(card, "", 14, -100, cw - 28, 11, GREY)
     pg.refresh[#pg.refresh + 1] = function()
         names:SetChecked(NS.Enabled())
-        name:SetText(kinds[at][2])
-        local mode = NS.Mode(kinds[at][1])
-        for m, b in pairs(modes) do S.SetSelected(b, m == mode) end
-        local tracked, muted = {}, {}
-        for _, k in ipairs(kinds) do
-            local m = NS.Mode(k[1])
-            if m == "track" then tracked[#tracked + 1] = k[2] elseif m == "mute" then muted[#muted + 1] = k[2] end
-        end
-        local parts = {}
-        if #tracked > 0 then parts[#parts + 1] = "|cffffd100Track|r " .. table.concat(tracked, ", ") end
-        if #muted > 0 then parts[#parts + 1] = "Mute " .. table.concat(muted, ", ") end
-        sum:SetText(table.concat(parts, "  ·  "))
+        for which, fs in pairs(lines) do fs:SetText(pg.NodeSummary(which)) end
+        for _, f in pairs(pops) do if f:IsShown() then f.Paint() end end
     end
 end
 

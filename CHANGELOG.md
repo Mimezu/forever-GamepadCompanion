@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.94.1 (2026-12-02)
+
+- Setup › Nodes: **Ores** and **Herbs** open a window each, every vein or herb in one view with its Show / Track / Mute; names dimmed above your skill. Herbs: **All herbs** first, then each herb its own. The card says how many are tracked and muted (the long line that ran past the card is gone)
+- Each herb's own choice reaches WoW Helper in the strip (a section of its own, only while a herb has one): needs WoW Helper with `nodeRow 3` (this release's); an older one keeps every herb on the herbs' choice, as before. What you set before stays: veins as they were, every herb on the old Herbs choice
+
 ## 0.94.0 (2026-12-02)
 
 - Flight list: shows without gamepad mode too, with the same pad buttons (d-pad, L1 / R1, A, B, X, Y, L2 / R2), bound to the list only while it's open. Frame Gambit's Cinematic keeps it

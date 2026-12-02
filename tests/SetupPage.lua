@@ -192,8 +192,7 @@ ns.FishingLure = { Setting = function() return fishing end, Refresh = function()
     Current = function() return nil end }
 ns.Mining = { Settings = function() return mining end, Apply = function() end }
 ns.MiningCard = { Enabled = function() return true end, SetEnabled = function() end }
-ns.NodeSense = { ORES = { { "copper vein", 1 } }, HERB = 14, TREASURE = 43, MODES = { "show", "track", "mute" },
-    Enabled = function() return true end, Mode = function() return "show" end, SetMode = function() end }
+assert(loadfile(root .. "/NodeSense.lua"))("GamepadCompanion", ns)
 local at, set = Switch(); ns.AutorunTurn = { Enabled = at, SetEnabled = set, CVAR = "x", MOVING = "1" }
 local cp, cps = Switch(); ns.CameraPitch = { Enabled = cp, SetEnabled = cps }
 local bg, bgs = Switch(); ns.BagGrid = { Enabled = bg, SetEnabled = bgs }
@@ -248,13 +247,54 @@ for key, title in pairs(TITLES) do
     assert(card.width == r.w and card.height == r.h, title .. ": its layout size")
 end
 for _, label in ipairs({ "Link", "HD", "Without gamepad mode", "Open", "Left", "Right", "Low battery", "Learned ›",
-    "Brightness", "Resting", "Autorun turns too", "Low camera", "R2 casts", "L2 lure", "Cast ring", "Mining", "Herbs",
-    "Name the arrows", "Bag grid", "Flight list", "Quest note" }) do
+    "Brightness", "Resting", "Autorun turns too", "Low camera", "R2 casts", "L2 lure", "Cast ring", "Mining",
+    "Name the arrows", "Ores", "Bag grid", "Flight list", "Quest note" }) do
     assert(count[label] == 1, label .. ": once on Setup (" .. tostring(count[label]) .. ")")
 end
+assert(count["Herbs"] == 2, "Herbs: Fishing's R2 switch and the Nodes popup's button (" .. tostring(count["Herbs"]) .. ")")
 for _, gone in ipairs({ "Flight card", "Catch card", "Meal card", "Loot rolls", "Party chat", "Cards" }) do
     assert(count[gone] == nil, gone .. ": not on Setup (the Cards tab's)")
 end
+-- Nodes: Ores and Herbs popups, a row a kind; the herbs' old choice carried over, each herb its own
+local NS = ns.NodeSense
+local char = ns.Shared.CharDB()
+char.nodeKinds = { [32] = "track", [1] = "mute", [6] = "track" }   -- (as 0.94.0 saved them)
+eq = function(a, b, label) assert(a == b, label .. " (got " .. tostring(a) .. ", want " .. tostring(b) .. ")") end
+eq(NS.Mode(NS.HerbKind(1)), "track", "carried over: every herb tracked as the herbs were")
+eq(NS.HerbModes(), nil, "no herb of its own: no herb section, the herb slot as before")
+eq(NS.PrefsFor(nil).mode[13], 1, "the herb slot keeps the herbs' choice")
+pg.Refresh()
+local ores = pg.NodePopup("ores")
+eq(#ores.rows, 13, "Ores: a row a vein")
+pg.OpenNodes("ores")
+assert(ores:IsShown(), "Ores opens")
+eq(pg.NodeSummary("ores"), "Track 1  ·  Mute 1", "the card's line: counts that fit")
+ores.rows[1].buttons.show.scripts.OnClick(ores.rows[1].buttons.show)
+eq(NS.Mode(1), "show", "Copper shown again")
+local herbs = pg.NodePopup("herbs")
+pg.OpenNodes("herbs")
+assert(herbs:IsShown() and not ores:IsShown(), "Herbs opens, Ores closes")
+eq(#herbs.rows, 28, "Herbs: a row a herb")
+assert(herbs.rows[1].buttons.track.selected == true and not herbs.rows[1].buttons.mute.selected, "painted: the herbs' Track selected on each herb")
+-- Peacebloom muted, alone
+herbs.rows[1].buttons.mute.scripts.OnClick(herbs.rows[1].buttons.mute)
+eq(NS.Mode(NS.HerbKind(1)), "mute", "Peacebloom muted")
+eq(NS.Mode(NS.HerbKind(2)), "track", "Silverleaf still the herbs' track")
+local hm = NS.HerbModes()
+assert(hm and #hm == 28 and hm[1] == 2 and hm[2] == 1, "each herb's choice for WoW Helper")
+eq(NS.PrefsFor(nil).herbs and NS.PrefsFor(nil).herbs[1], 2, "carried in the prefs")
+-- Show over the herbs' track is a choice of its own
+herbs.rows[3].buttons.show.scripts.OnClick(herbs.rows[3].buttons.show)
+eq(NS.Mode(NS.HerbKind(3)), "show", "Earthroot shown, the herbs tracked")
+-- All herbs: every herb at once, each one's own cleared
+herbs.all.buttons.mute.scripts.OnClick(herbs.all.buttons.mute)
+eq(NS.Mode(NS.HerbKind(1)), "mute", "all muted")
+eq(NS.Mode(NS.HerbKind(3)), "mute", "Earthroot too")
+eq(NS.HerbModes(), nil, "all the same again: no herb section")
+eq(pg.NodeSummary("herbs"), "Mute 28", "the herbs' line")
+herbs:Hide()
+char.nodeKinds = nil
+
 -- The flight card's switch: on the Cards tab, once
 ns.Shell.Open("cards")
 assert(ns.CardsPage.shown.flight, "the flight card: on the Cards tab")

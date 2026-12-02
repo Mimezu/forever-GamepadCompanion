@@ -174,18 +174,53 @@ function S.Grid(step)
     return pts
 end
 
--- Each kind's choice (Setup > Nodes): "track" (a halo on its arrow), "mute" (no arrow once
--- known), nil: shown. Per character: CharDB.nodeKinds[kind]
+-- Each kind's choice (Setup > Nodes > Ores, Herbs): "track" (a halo on its arrow), "mute" (no
+-- arrow once known), nil: shown. Per character: CharDB.nodeKinds[kind]. A listed herb (14-42)
+-- without a choice of its own takes the herbs' (kind 32: every herb's, as before 0.94.1)
 S.MODES = { "show", "track", "mute" }
-function S.Mode(kind)
+local function Kinds()
     local db = Sh and Sh.CharDB and Sh.CharDB()
-    local m = db and type(db.nodeKinds) == "table" and db.nodeKinds[kind]
+    return db and type(db.nodeKinds) == "table" and db.nodeKinds or nil
+end
+local function Valid(m) return (m == "track" or m == "mute" or m == "show") and m or nil end
+function S.Mode(kind)
+    local kinds = Kinds()
+    local m = kinds and kinds[kind]
+    if S.IsHerb(kind) and kind ~= S.HERB and Valid(m) == nil then m = kinds and kinds[S.HERB] end
     return (m == "track" or m == "mute") and m or "show"
 end
+-- (a listed herb's own choice is kept even when it's Show: Show over the herbs' Track)
 function S.SetMode(kind, mode)
     local db = Sh.CharDB()
     if type(db.nodeKinds) ~= "table" then db.nodeKinds = {} end
-    db.nodeKinds[kind] = (mode == "track" or mode == "mute") and mode or nil
+    if S.IsHerb(kind) and kind ~= S.HERB then
+        local all = db.nodeKinds[S.HERB] or "show"
+        db.nodeKinds[kind] = (Valid(mode) or "show") ~= all and (Valid(mode) or "show") or nil
+    else
+        db.nodeKinds[kind] = (mode == "track" or mode == "mute") and mode or nil
+    end
+end
+-- Every herb at once (Herbs > All): the herbs' choice, each herb's own one cleared
+function S.SetAllHerbs(mode)
+    S.SetMode(S.HERB, mode)
+    local kinds = Kinds()
+    if not kinds then return end
+    for i = 1, #S.HERBS do kinds[S.HerbKind(i)] = nil end
+end
+-- Each listed herb's choice for WoW Helper (S.HERBS' order, 0 show, 1 track, 2 mute), or nil when
+-- none has one of its own (every herb then the herbs' choice, the row's herb slot)
+function S.HerbModes()
+    local kinds = Kinds()
+    if not kinds then return nil end
+    local own = false
+    for i = 1, #S.HERBS do if Valid(kinds[S.HerbKind(i)]) then own = true; break end end
+    if not own then return nil end
+    local out = {}
+    for i = 1, #S.HERBS do
+        local m = S.Mode(S.HerbKind(i))
+        out[i] = m == "track" and 1 or m == "mute" and 2 or 0
+    end
+    return out
 end
 
 -- What the node row says per kind: { mode = { [slot] = 0 show, 1 track, 2 mute },
@@ -203,6 +238,7 @@ function S.PrefsFor(skill)
     for _, o in ipairs(S.ORES) do Put(o[2], o[3]) end
     Put(S.HERB)
     Put(S.TREASURE)
+    p.herbs = S.HerbModes()
     return p
 end
 
