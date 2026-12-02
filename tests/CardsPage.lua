@@ -173,17 +173,21 @@ GamepadCompanionCharDB = { version = 1 }   -- (an existing character: the code's
 EventRegistry = { RegisterCallback = function() end }
 Enum = { EncounterLootDropRollState = { NeedMainSpec = 0, NeedOffSpec = 1, Transmog = 2, Greed = 3, NoRoll = 4, Pass = 5 } }
 function methods:CreateMaskTexture() return new("Texture", nil, self) end
+function methods:CreateAnimationGroup() return new("AnimationGroup", nil, self) end
+function methods:CreateAnimation() return new("Animation", nil, self) end
+function methods:IsPlaying() return false end
 function methods:SetFrameStrata(s) self.strata = s end
 function methods:GetFrameStrata() return self.strata or "MEDIUM" end
 for _, file in ipairs({ "Profiles.lua", "Model.lua", "Shared.lua", "TouchModel.lua", "Gestures.lua", "OptionsSkin.lua", "Window.lua", "Rumble.lua", "Haptics.lua", "Timing.lua", "Volume.lua",
     "HapticsLab.lua", "HelperLink.lua", "TriggerRules.lua", "Stack.lua", "Hush.lua", "LightPresets.lua", "Lights.lua", "HelperCues.lua", "FullFeel.lua", "TriggerStack.lua", "HapticsDebug.lua", "Battery.lua", "Staircase.lua", "HapticsUI.lua",
-    "FishingJournal.lua", "FishingToast.lua", "MealFoods.lua", "MealCard.lua", "DungeonToasts.lua", "CardsPage.lua" }) do
+    "FishingJournal.lua", "FishingToast.lua", "Passage.lua", "MealFoods.lua", "MealCard.lua", "DungeonToasts.lua", "CardsPage.lua" }) do
     assert(loadfile(root .. "/" .. file))("GamepadCompanion", ns)
 end
 -- (the catch card's and the ore card's settings: their modules' own, stood in for)
-local fishing, mining = {}, {}
+local fishing, mining, flight = {}, {}, {}
 ns.FishingLure = { Setting = function() return fishing end }
 ns.MiningCard = { Enabled = function() return mining.card ~= false end, SetEnabled = function(on) mining.card = on == true end }
+ns.FlightCard = { Enabled = function() return flight.on ~= false end, SetEnabled = function(on) flight.on = on == true end }
 for _, f in ipairs(created) do
     if f.events and f.events.ADDON_LOADED and f.scripts.OnEvent then f.scripts.OnEvent(f, "ADDON_LOADED", "GamepadCompanion") end
 end
@@ -194,7 +198,7 @@ ns.Shell.Open("cards")
 assert(pg.built, "the Cards tab builds")
 local keys = {}
 for _, c in ipairs(pg.Cards()) do keys[#keys + 1] = c.key end
-assert(table.concat(keys, ",") == "catch,ore,meal,loot,chat", "the five cards: " .. table.concat(keys, ","))
+assert(table.concat(keys, ",") == "catch,ore,meal,flight,loot,chat", "the six cards: " .. table.concat(keys, ","))
 for _, k in ipairs(keys) do
     assert(pg.shown[k] and pg.shown[k]:GetChecked(), k .. ": shown by default")
     assert(pg.cine[k] and pg.cine[k]:GetChecked(), k .. ": kept in Cinematic by default")
@@ -208,12 +212,24 @@ local function click(check) check:SetChecked(not check:GetChecked()); check.scri
 click(pg.shown.catch); assert(fishing.toast == false, "catch off")
 click(pg.shown.ore); assert(mining.card == false, "ore off")
 click(pg.shown.meal); assert(char.mealCard == false, "meal off")
+click(pg.shown.flight); assert(flight.on == false, "flight off")
 click(pg.shown.loot); assert(char.lootCard == false, "loot off")
 click(pg.shown.chat); assert(char.chatCard == false, "chat off")
 ns.Shell.Open("cards")
 assert(not pg.cine.loot:IsEnabled(), "a card off: its Cinematic switch dimmed")
 for _, k in ipairs(keys) do click(pg.shown[k]) end
-assert(fishing.toast == true and mining.card == true and char.mealCard == true and char.lootCard and char.chatCard, "all on again")
+assert(fishing.toast == true and mining.card == true and char.mealCard == true and flight.on == true and char.lootCard and char.chatCard, "all on again")
+-- The flight line: Paper and Cinematic, as the slips
+local P = ns.Passage
+assert(P.Look("flight") == 1 and P.Look("meal") == 1, "the flight line: solid by default; the meal's wait never touched")
+T.Look(true).paper = 0.6
+assert(math.abs(P.Look("flight") - 0.6) < 1e-9 and P.Look("meal") == 1, "Paper: the flight line, not the meal's wait")
+FrameGambitDB = { profile = "C", cinematic = { profileName = "C" } }
+click(pg.cine.flight)
+assert(P.Look("flight") == 0, "kept out of Cinematic: the flight line unseen there")
+click(pg.cine.flight)
+FrameGambitDB = nil
+T.Look(true).paper = nil
 click(pg.cine.meal)
 assert(char.cards.cine.meal == false and not T.InCinematic("meal"), "meal kept out of Cinematic")
 click(pg.cine.meal)
@@ -226,6 +242,8 @@ click(pg.mine); assert(D.ChatMine() == false, "own lines off")
 assert(pg.Preview() == true and pg.Previewing(), "preview on")
 assert(#D.lines == 2, "preview: the chat sample")
 assert(D.LootPhase() ~= nil, "preview: the loot sample")
+assert(_G.GamepadCompanionPassageFlight and _G.GamepadCompanionPassageFlight.shown, "preview: the flight line's sample")
+assert(_G.GamepadCompanionPassageFlight:GetFrameStrata() == "DIALOG", "preview: the flight line over the window")
 local lootCard = _G.GamepadCompanionLootCard
 assert(lootCard:GetFrameStrata() == "DIALOG", "preview: the samples over the window (HIGH)")
 local why = ns.FishingToast.Why()
@@ -236,8 +254,9 @@ assert(found, "why: the loot card shown")
 pg.Preview(false)
 assert(not pg.Previewing(), "preview off")
 assert(lootCard:GetFrameStrata() == "MEDIUM", "preview off: the samples back on their own layer")
+assert(_G.GamepadCompanionPassageFlight:GetFrameStrata() ~= "DIALOG", "preview off: the flight line back on its own layer")
 pg.Preview(true)
 ns.Shell.AddPage({ key = "other", name = "Other", order = 8, build = function() end })
 ns.Shell.Open("other")
 assert(not pg.Previewing(), "leaving the tab stops the preview")
-io.write("PASS: cards tab: five cards, switches, Cinematic, channels, preview" .. string.char(10))
+io.write("PASS: cards tab: six cards, switches, Cinematic, channels, flight line, preview" .. string.char(10))

@@ -167,7 +167,7 @@ local editing = false     -- (Edit Mode open: the samples up)
 -- spec: { icon, title, clock, frac (0-1), marks (stops, fractions; the last the end), passed,
 -- sub, subLit (gold: a second press asked), bob }
 local function Draw(w, elapsed)
-    local f, spec = w.frame, w.live or (editing and w.sample)
+    local f, spec = w.frame, w.live or ((editing or w.preview) and w.sample)
     if not spec then return end
     f.icon:SetTexture(spec.icon or "Interface\\Icons\\INV_Misc_QuestionMark")
     f.title:SetText(spec.title or "")
@@ -261,7 +261,35 @@ end
 -- owner's down
 function P.Hide(owner)
     local w = widgets[owner]
-    if w and w.live then w.live = nil; w.want = (editing and 1 or 0) end
+    if w and w.live then w.live = nil; w.want = ((editing or w.preview) and 1 or 0) end
+end
+
+-- The Cards tab's look on an owner's line (P.CARDS: the owners that are cards there): its
+-- Paper, and none in Frame Gambit's Cinematic when kept out of it. Others: as always
+P.CARDS = { flight = "flight" }
+function P.Look(owner)
+    local key, T = P.CARDS[owner], ns.FishingToast
+    if not (key and T and T.Allowed) then return 1 end
+    if not T.Allowed(key) then return 0 end
+    return T.Solid and T.Solid() or 1
+end
+
+-- The Cards tab's Preview: owner's sample up (its real one if it's up), over the settings
+-- window while on; its own layer after
+function P.Preview(owner, on)
+    local w = Widget(owner)
+    w.preview = on == true
+    if w.preview then
+        w.strata = w.strata or w.frame:GetFrameStrata()
+        w.frame:SetFrameStrata("DIALOG")
+        w.want = 1
+        Place(w)
+        w.frame:Show()
+        Draw(w, 0)
+    else
+        if w.strata then w.frame:SetFrameStrata(w.strata); w.strata = nil end
+        if not (w.live or editing) then w.want = 0 end
+    end
 end
 -- owner's widget frame (made when first wanted): where Edit Mode put it, shown or not
 function P.Frame(owner) return Widget(owner).frame end
@@ -283,7 +311,7 @@ local function Step(elapsed)
                 f:Hide()
                 if f.bob and f.bob:IsPlaying() then f.bob:Stop() end
             else
-                f:SetAlpha(w.alpha)
+                f:SetAlpha(w.alpha * P.Look(w.owner))
                 Draw(w, elapsed)
             end
         end

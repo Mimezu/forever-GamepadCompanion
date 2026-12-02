@@ -23,12 +23,42 @@ local COL = floor((W - 20) / 3)
 local X2, X3 = COL + 10, 2 * (COL + 10)
 local function Pct(v) return floor((v or 0) * 100 + 0.5) .. "%" end
 
+-- The page's cards in three columns, each top to bottom, 10 px apart: the pad and WoW Helper
+-- (the link, the faintest feel, timing); light and controls (the resting light, triggers,
+-- camera); out in the world (fishing, nodes, windows). Each card's place comes from here only,
+-- so no two meet (tests/SetupPage.lua)
+pg.GAP = 10
+pg.COLUMNS = {
+    { { "helper", 190 }, { "range", 190 }, { "timing", 196 } },
+    { { "base", 320 }, { "triggers", 110 }, { "camera", 110 } },
+    { { "fishing", 190 }, { "nodes", 130 }, { "bags", 110 } },
+}
+-- key -> { x, y, w, h }
+function pg.Layout()
+    local out = {}
+    for c, cards in ipairs(pg.COLUMNS) do
+        local x = ({ 0, X2, X3 })[c]
+        local w = c == 3 and (W - X3) or COL
+        local y = 0
+        for _, card in ipairs(cards) do
+            out[card[1]] = { x = x, y = y, w = w, h = card[2] }
+            y = y - card[2] - pg.GAP
+        end
+    end
+    return out
+end
+local function Spot(key)
+    local s = pg.Layout()[key]
+    return s.x, s.y, s.w, s.h
+end
+
 ---------------------------------------------------------------------------
 -- WoW Helper: the link and HD
 ---------------------------------------------------------------------------
 local function BuildHelper(frame)
     local K, C = ns.HelperLink, ns.HelperCues
-    local card = S.Card(frame, "WoW Helper", 0, 0, COL, 200, "Interface\\Icons\\INV_Misc_Gear_01")
+    local x, y, w, h = Spot("helper")
+    local card = S.Card(frame, "WoW Helper", x, y, w, h, "Interface\\Icons\\INV_Misc_Gear_01")
     if not (K and C) then return end
     local link = S.NewCheck(card, "Link", 12, -38, function(self)
         K.SetEnabled(self:GetChecked() == true)
@@ -76,7 +106,8 @@ end
 -- Triggers: on the stack now, Moments › Triggers (one place per setting)
 ---------------------------------------------------------------------------
 local function BuildTriggers(frame)
-    local card = S.Card(frame, "Triggers", 0, -210, COL, 110, "Interface\\Icons\\INV_Gauntlets_04")
+    local x, y, w, h = Spot("triggers")
+    local card = S.Card(frame, "Triggers", x, y, w, h, "Interface\\Icons\\INV_Gauntlets_04")
     S.Text(card, "Moments › Triggers", 12, -44, COL - 24, 12, GREY)
     S.NewButton(card, "Open", 12, -70, 90, function()
         Shell.Open("moments")
@@ -106,7 +137,8 @@ local min, max = math.min, math.max
 local function BuildRange(frame)
     -- (the check climbs no higher than the floor can be set)
     if ns.Staircase then ns.Staircase.TOP = FLOOR_TOP end
-    local card = S.Card(frame, "Faintest feel", X2, 0, COL, 200, "Interface\\AddOns\\GamepadCompanion\\art\\rumble\\ic_mod_vibration")
+    local x, y, w, h = Spot("range")
+    local card = S.Card(frame, "Faintest feel", x, y, w, h, "Interface\\AddOns\\GamepadCompanion\\art\\rumble\\ic_mod_vibration")
     local St = ns.Staircase
     local check -- { side, s }: a check under way
     local function SetFloor(side, v)
@@ -241,7 +273,8 @@ end
 -- Timing: footsteps and mining in step with the game
 ---------------------------------------------------------------------------
 local function BuildTiming(frame)
-    local card = S.Card(frame, "Timing", X2, -210, COL, PH - 210, "Interface\\Icons\\INV_Misc_PocketWatch_01")
+    local x, y, w, h = Spot("timing")
+    local card = S.Card(frame, "Timing", x, y, w, h, "Interface\\Icons\\INV_Misc_PocketWatch_01")
     -- (WoW Helper learns these by listening and owns them (one place): read
     -- only here; Reset and the one Pad delay are WoW Helper's)
     local rows = {}
@@ -292,8 +325,8 @@ end
 ---------------------------------------------------------------------------
 local function BuildBase(frame)
     local LT = ns.Lights
-    local cw = W - X3
-    local card = S.Card(frame, "Resting light", X3, 0, cw, 320, "Interface\\Icons\\INV_Misc_Gem_Ruby_01")
+    local x, y, cw, h = Spot("base")
+    local card = S.Card(frame, "Resting light", x, y, cw, h, "Interface\\Icons\\INV_Misc_Gem_Ruby_01")
     if not LT then return end
     local swatch = card:CreateTexture(nil, "ARTWORK")
     swatch:SetPoint("TOPRIGHT", -14, -10)
@@ -384,7 +417,8 @@ end
 local function BuildCamera(frame)
     local AT = ns.AutorunTurn
     if not AT then return end
-    local card = S.Card(frame, "Camera", 0, -330, COL, 110, "Interface\\Icons\\Ability_Rogue_Sprint")
+    local x, y, w, h = Spot("camera")
+    local card = S.Card(frame, "Camera", x, y, w, h, "Interface\\Icons\\Ability_Rogue_Sprint")
     local check = S.NewCheck(card, "Autorun turns too", 12, -38, function(self)
         AT.SetEnabled(self:GetChecked() == true)
     end, COL - 60)
@@ -410,12 +444,13 @@ end
 
 ---------------------------------------------------------------------------
 -- Windows: the combined bag as a plain grid for the d-pad; the flight list. (The slips that
--- rise and fade, the catch card and the rest: the Cards tab, CardsPage.lua)
+-- rise and fade, the catch card, the flight card and the rest: the Cards tab, CardsPage.lua)
 ---------------------------------------------------------------------------
 local function BuildBags(frame)
-    local BG, FLT, FC = ns.BagGrid, ns.FlightList, ns.FlightCard
+    local BG, FLT = ns.BagGrid, ns.FlightList
     if not (BG or FLT) then return end
-    local card = S.Card(frame, "Windows", 0, -450, COL, 110, "Interface\\Icons\\INV_Misc_Bag_08")
+    local x, y, w, h = Spot("bags")
+    local card = S.Card(frame, "Windows", x, y, w, h, "Interface\\Icons\\INV_Misc_Bag_08")
     if BG then
         local check = S.NewCheck(card, "Bag grid", 12, -38, function(self)
             BG.SetEnabled(self:GetChecked() == true)
@@ -438,14 +473,6 @@ local function BuildBags(frame)
         pg.flightNote = noteCheck
         pg.refresh[#pg.refresh + 1] = function() noteCheck:SetChecked(FLT.NoteOn()) end
     end
-    if FC then
-        local check = S.NewCheck(card, "Flight card", COL / 2, -38, function(self)
-            FC.SetEnabled(self:GetChecked() == true)
-        end, COL / 2 - 20)
-        S.Tooltip(check, "Flight card", "Time left in the air")
-        pg.flightCard = check
-        pg.refresh[#pg.refresh + 1] = function() check:SetChecked(FC.Enabled()) end
-    end
 end
 
 ---------------------------------------------------------------------------
@@ -454,8 +481,8 @@ end
 local function BuildFishing(frame)
     local F, FL = ns.Fishing, ns.FishingLure
     if not (F and FL) then return end
-    local cw = W - X3
-    local card = S.Card(frame, "Fishing", X3, -330, cw, 182, "Interface\\Icons\\Trade_Fishing")
+    local x, y, cw, h = Spot("fishing")
+    local card = S.Card(frame, "Fishing", x, y, cw, h, "Interface\\Icons\\Trade_Fishing")
     local function Changed() F.Apply(); FL.Refresh(); Refresh() end
     local r2 = S.NewCheck(card, "R2 casts", 12, -38, function(self) F.Settings().r2 = self:GetChecked() == true; Changed() end, 95)
     S.Tooltip(r2, "R2 casts", "With a pole: cast, then catch")
@@ -538,8 +565,8 @@ end
 local function BuildNodes(frame)
     local NS = ns.NodeSense
     if not NS then return end
-    local cw = W - X3
-    local card = S.Card(frame, "Nodes", X3, -490, cw, PH - 490, "Interface\\Icons\\Spell_Nature_Earthquake")
+    local x, y, cw, h = Spot("nodes")
+    local card = S.Card(frame, "Nodes", x, y, cw, h, "Interface\\Icons\\Spell_Nature_Earthquake")
     local names = S.NewCheck(card, "Name the arrows", 12, -38, function(self)
         -- (on: nil, the default; off: false. "x and nil or false" is always false)
         if self:GetChecked() then ns.Shared.CharDB().nodeSense = nil else ns.Shared.CharDB().nodeSense = false end

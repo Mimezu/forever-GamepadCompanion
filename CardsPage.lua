@@ -1,5 +1,6 @@
 -- The Cards tab: the slips of paper that rise and fade (FishingToast.lua's): the catch card,
--- the ore and herb card, the meal card, and in dungeons the loot card and the chat card.
+-- the ore and herb card, the meal card, the flight card (a line, Passage.lua: its Paper and
+-- Cinematic, no Size or Linger), and in dungeons the loot card and the chat card.
 -- Which show and whether they stay in Frame Gambit's Cinematic; their look (size, paper,
 -- linger); the loot card's lowest quality, whose wins and place; the chat card's channels,
 -- own lines, where (dungeons or everywhere), line count and place. Preview shows them where
@@ -25,7 +26,7 @@ local function Pct(v) return floor((v or 0) * 100 + 0.5) .. "%" end
 
 -- The cards, in the order they come in a day: { key, label, on(), set(on) }
 function pg.Cards()
-    local FL, MC, MD, D = ns.FishingLure, ns.MiningCard, ns.MealCard, ns.DungeonToasts
+    local FL, MC, MD, FC, D = ns.FishingLure, ns.MiningCard, ns.MealCard, ns.FlightCard, ns.DungeonToasts
     local list = {}
     if FL and FL.Setting then
         list[#list + 1] = { key = "catch", label = "Catch", on = function() return FL.Setting().toast ~= false end,
@@ -33,6 +34,7 @@ function pg.Cards()
     end
     if MC then list[#list + 1] = { key = "ore", label = "Ore and herbs", on = MC.Enabled, set = MC.SetEnabled } end
     if MD then list[#list + 1] = { key = "meal", label = "Meal", on = MD.Enabled, set = MD.SetEnabled } end
+    if FC then list[#list + 1] = { key = "flight", label = "Flight", on = FC.Enabled, set = FC.SetEnabled } end
     if D then
         list[#list + 1] = { key = "loot", label = "Loot rolls", on = D.LootOn, set = D.SetLootOn }
         list[#list + 1] = { key = "chat", label = "Party chat", on = D.ChatOn, set = D.SetChatOn }
@@ -51,6 +53,9 @@ local function Samples(on)
     -- (over the window while shown: under it, they were hidden)
     local T = ns.FishingToast
     if T and T.Lift then T.Lift(on) end
+    -- (the flight card: its line at the bottom left)
+    local P = ns.Passage
+    if P and P.Preview then pcall(P.Preview, "flight", on) end
 end
 function pg.Preview(on)
     if on == nil then on = not previewing end

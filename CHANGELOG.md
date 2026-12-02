@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.94.0 (2026-12-02)
+
+- Flight list: shows without gamepad mode too, with the same pad buttons (d-pad, L1 / R1, A, B, X, Y, L2 / R2), bound to the list only while it's open. Frame Gambit's Cinematic keeps it
+- Cards: the flight card is there (Flight: on or off, kept in Cinematic or not, its Paper). Its switch left Setup › Windows. Its default and what it shows are unchanged
+- Setup, laid out again in three columns: WoW Helper, Faintest feel, Timing; Resting light, Triggers, Camera; Fishing, Nodes, Windows. No card overlaps another (Fishing's Mining / Herbs row ran under Nodes). Every setting does what it did, with the same default
+
 ## 0.93.3 (2026-12-02)
 
 - Loot rolls: the card now also reads the loot chat (the game's own Need Roll / Greed Roll and won lines), so it shows when a roll ends whichever way the game tells it. The loot history read no longer needs to see a drop rolling first (it waits 8 s after a loading screen instead, so old drops still aren't replayed). One card a drop
