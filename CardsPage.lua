@@ -2,8 +2,8 @@
 -- the ore and herb card, the meal card, and in dungeons the loot card and the chat card.
 -- Which show and whether they stay in Frame Gambit's Cinematic; their look (size, paper,
 -- linger); the loot card's lowest quality, whose wins and place; the chat card's channels,
--- own lines, line count and place. Preview shows them where they rest. Unset: as they
--- always were. Each card's switch lives here only (it was on Setup until 0.93.0).
+-- own lines, where (dungeons or everywhere), line count and place. Preview shows them where
+-- they rest. Unset: as they always were. Each card's switch lives here only (it was on Setup until 0.93.0).
 local _, ns = ...
 local S, Shell, HUI = ns.OptionsSkin, ns.Shell, ns.HapticsUI
 local W = Shell.W
@@ -81,7 +81,7 @@ local function BuildCards(frame)
             c.set(self:GetChecked() == true)
             Refresh()
         end, CINE_X - 60)
-        S.Tooltip(shown, c.label, (c.key == "loot" or c.key == "chat") and "In dungeons" or nil)
+        S.Tooltip(shown, c.label, c.key == "loot" and "In dungeons" or nil)
         local cine = S.NewCheck(card, "", CINE_X, y, function(self)
             if T and T.SetInCinematic then T.SetInCinematic(c.key, self:GetChecked() == true) end
         end, 20)
@@ -134,13 +134,13 @@ local function BuildLoot(frame)
 end
 
 ---------------------------------------------------------------------------
--- Party chat: channels, own lines, lines, place
+-- Party chat: channels, own lines, where, lines, place
 ---------------------------------------------------------------------------
 local function BuildChat(frame)
     local D = ns.DungeonToasts
     if not D then return end
     local cw = W - X2
-    local card = S.Card(frame, "Party chat", X2, -160, cw, 184, "Interface\\Icons\\INV_Letter_15")
+    local card = S.Card(frame, "Party chat", X2, -160, cw, 218, "Interface\\Icons\\INV_Letter_15")
     S.Text(card, "Channels", 14, -46, 100, 12, GOLD)
     pg.channels = {}
     for i, ch in ipairs(D.CHANNELS) do
@@ -153,8 +153,9 @@ local function BuildChat(frame)
     local mine = S.NewCheck(card, "Own lines", 112, -72, function(self) D.SetChatMine(self:GetChecked() == true) end, 100)
     pg.mine = mine
     pg.refresh[#pg.refresh + 1] = function() mine:SetChecked(D.ChatMine()) end
-    Choice(card, "Lines", 12, -108, D.LINE_COUNTS, D.LineCount, function(v) D.SetLineCount(v) end, 60)
-    Choice(card, "Place", 12, -142, D.CHAT_PLACES, D.ChatPlace, function(v) D.SetChatPlace(v); Restage() end, 90)
+    Choice(card, "Where", 12, -108, D.CHAT_WHERE, D.ChatWhere, function(v) D.SetChatWhere(v) end, 90)
+    Choice(card, "Lines", 12, -142, D.LINE_COUNTS, D.LineCount, function(v) D.SetLineCount(v) end, 60)
+    Choice(card, "Place", 12, -176, D.CHAT_PLACES, D.ChatPlace, function(v) D.SetChatPlace(v); Restage() end, 90)
 end
 
 local function Build(frame)

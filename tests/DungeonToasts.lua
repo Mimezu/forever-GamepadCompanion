@@ -340,5 +340,32 @@ eq(cat.alpha, 0.5, "kept in Cinematic: seen")
 FrameGambitDB = nil
 char.cards = nil
 
+---------------------------------------------------------------------------
+-- Where: the chat card in dungeons only by default, or everywhere
+---------------------------------------------------------------------------
+D.ClearChat(true)
+eq(D.ChatWhere(), "dungeons", "chat: dungeons only by default")
+inside = false
+eq(D.OnChat("in town", "Thrall"), nil, "dungeons only: no line outside")
+D.SetChatWhere("everywhere")
+eq(char.chatWhere, "everywhere", "where kept per character")
+local town = D.OnChat("in town", "Thrall")
+eq(town and town.row.text.text, "in town", "everywhere: a line outside a dungeon")
+kind = "none"; inside = false
+onEvent(nil, "PLAYER_ENTERING_WORLD")
+check(D.ChatPhase() ~= "out", "everywhere: a loading screen keeps the card")
+D.SetChannel("say", false)
+eq(D.OnChat("hi", "Thrall", nil, "say"), nil, "everywhere: the channels still apply")
+FrameGambitDB = { profile = "C", cinematic = { profileName = "C" } }
+T.SetInCinematic("chat", false)
+eq(D.OnChat("hi", "Thrall"), nil, "everywhere: Cinematic still applies")
+T.SetInCinematic("chat", true)
+FrameGambitDB = nil
+D.SetChatWhere("dungeons")
+eq(D.ChatPhase(), "out", "back to dungeons, outside one: the card goes")
+eq(D.OnChat("again", "Thrall"), nil, "back to dungeons: no line outside")
+inside, kind = true, "party"
+char.cards = nil
+
 io.write(("%d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

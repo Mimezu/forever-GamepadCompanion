@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.93.1 (2026-12-01)
+
+- Party chat: Where (Dungeons, Everywhere). Everywhere shows the chat card outside dungeons too, with the same channels and Cinematic switch. Dungeons stays the default
+
 ## 0.93.0 (2026-12-01)
 
 - **Cards** tab (`/gpc cards`), for the slips that rise and fade: catch, ore and herbs, meal, loot rolls, party chat. Unset, each is as before

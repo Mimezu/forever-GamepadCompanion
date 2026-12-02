@@ -1,4 +1,5 @@
--- Two slips of the catch card's paper (FishingToast.lua), in dungeons only. No sound, no mouse.
+-- Two slips of the catch card's paper (FishingToast.lua), in dungeons (the chat card, chosen:
+-- everywhere). No sound, no mouse.
 --
 -- The loot card: a group roll ended. Where the roll frames were: the item (its icon in a ring
 -- of its quality's ink, its name in that ink), who won, the roll (Need or Greed) and its number;
@@ -56,6 +57,7 @@ D.CHANNELS = { { "party", "Party" }, { "instance", "Instance" }, { "say", "Say" 
 D.CHANNEL_DEFAULT = { party = true, instance = true, say = false, whisper = false }
 D.LINE_COUNTS = { { 3, "3" }, { 5, "5" }, { 8, "8" } }
 D.CHAT_PLACES = { { "chat", "Chat box" }, { "left", "Left" }, { "top", "Top" } }
+D.CHAT_WHERE = { { "dungeons", "Dungeons" }, { "everywhere", "Everywhere" } }
 
 local function Pick(key, list, default)
     local v = Sh.CharDB()[key]
@@ -84,6 +86,14 @@ function D.LineCount() return Pick("chatLines", D.LINE_COUNTS, D.MAX_LINES) end
 function D.SetLineCount(v) Sh.CharDB().chatLines = v end
 function D.ChatPlace() return Pick("chatPlace", D.CHAT_PLACES, "chat") end
 function D.SetChatPlace(v) Sh.CharDB().chatPlace = v end
+-- Where the chat card shows: in dungeons (as at first) or everywhere
+function D.ChatWhere() return Pick("chatWhere", D.CHAT_WHERE, "dungeons") end
+function D.SetChatWhere(v)
+    Sh.CharDB().chatWhere = v
+    if v ~= "everywhere" and D.ClearChat and not D.InDungeon() then D.ClearChat() end
+end
+-- The chat card may show here
+function D.ChatHere() return D.ChatWhere() == "everywhere" or D.InDungeon() end
 
 -- Frame Gambit's Cinematic: FishingToast's, per card (on unless turned off)
 local function Look() return ns.FishingToast end
@@ -493,7 +503,7 @@ D.CHAT_EVENTS = CHAT_EVENTS
 -- A chat event's text, sender and channel (party when none is given)
 function D.OnChat(text, sender, guid, channel)
     channel = channel or "party"
-    if not (D.ChatOn() and D.InDungeon() and D.Allowed("chat") and D.Channel(channel)) then return nil end
+    if not (D.ChatOn() and D.ChatHere() and D.Allowed("chat") and D.Channel(channel)) then return nil end
     if text == nil or (not secret(text) and text == "") then return nil end
     local mine = Plain(guid) ~= nil and Plain(guid) == Plain(Call(UnitGUID, "player"))
     if mine and not D.ChatMine() then return nil end
@@ -514,8 +524,8 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "LOOT_HISTORY_CLEAR_HISTORY" then
         D.ForgetLoot()
     elseif event == "PLAYER_ENTERING_WORLD" then
-        -- (out of the dungeon: the chat card goes at once)
-        if not D.InDungeon() then D.ClearChat() end
+        -- (out of the dungeon, the chat card kept to dungeons: it goes at once)
+        if not D.ChatHere() then D.ClearChat() end
     else
         local text, sender = ...
         D.OnChat(text, sender, select(12, ...), CHAT_EVENTS[event])
