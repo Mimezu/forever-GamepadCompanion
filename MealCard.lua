@@ -238,8 +238,17 @@ function M.Start(a, now)
     return now
 end
 
-function M.Enabled() return Sh.CharDB().mealCard ~= false end
-function M.SetEnabled(on) Sh.CharDB().mealCard = on and true or false end
+-- Each kind's switch (the Cards tab: Meal, Campfire, Bedroll), per character, on unless turned
+-- off. Campfire and Bedroll were the meal card's until 0.94.2: unset, they take its switch
+M.KEYS = { meal = "meal", fire = "campfire", bag = "bedroll" }
+local SWITCH = { meal = "mealCard", fire = "campfireCard", bag = "bedrollCard" }
+function M.Enabled(kind)
+    local db = Sh.CharDB()
+    local v = db[SWITCH[kind] or "mealCard"]
+    if v == nil and kind and kind ~= "meal" then v = db.mealCard end
+    return v ~= false
+end
+function M.SetEnabled(on, kind) Sh.CharDB()[SWITCH[kind] or "mealCard"] = on and true or false end
 
 ---------------------------------------------------------------------------
 -- The game
@@ -372,7 +381,7 @@ local function Build()
     if not (T and T.Slip and T.Motion) then return nil end
     local f = T.Slip("GamepadCompanionMealCard", W, H, PAD)
     f:SetFrameStrata("MEDIUM")
-    motion = T.Motion(f, Anchor, "meal")
+    motion = T.Motion(f, Anchor, function() return M.KEYS[M.shownKind or "meal"] or "meal" end)
     f:SetScript("OnUpdate", function(_, elapsed) motion.Step(elapsed) end)
     return f
 end
@@ -383,6 +392,9 @@ function M.Step(elapsed) return motion and motion.Step(elapsed) end
 -- The wait shown on the passage: { kind, id, start, ends, title, gives, icon }
 local wait
 function M.Waiting() return wait end
+-- The Cards tab's key for what shows now (its Cinematic switch, its Paper): the wait's kind, else
+-- the card's
+function M.WaitKey() return M.KEYS[(wait and wait.kind) or M.shownKind or "meal"] or "meal" end
 
 -- The wait over: the buff landed (its card follows), or gone (stood up, too late, a fight)
 local function EndWait()
@@ -398,7 +410,7 @@ end
 
 -- On the passage till the buff lands: kind, id (the eating or the timer aura), start, ends
 function M.Wait(kind, id, start, ends, title, gives, icon)
-    if not (M.Enabled() and ns.Passage) then return nil end
+    if not (M.Enabled(kind) and ns.Passage) then return nil end
     wait = { kind = kind, id = id, start = start, ends = ends, title = title, gives = gives, icon = icon }
     ns.Passage.Show("meal", Spec(Now()))
     return wait
@@ -422,11 +434,12 @@ waiter:SetScript("OnUpdate", function() Tick() end)
 -- Shows a meal's buff (a: a Buffs() entry) as kind's card; the words shown, or nil
 function M.Show(kind, a)
     EndWait()
-    if not M.Enabled() then return nil end
+    if not M.Enabled(kind) then return nil end
     if not card then card = Build() end
     if not card then return nil end
     local w = M.Words(kind, a.name, M.Gives(Describe(a)), a.duration)
     ns.FishingToast.FillSlip(card, w, a.icon or "Interface\\Icons\\Spell_Misc_Food", ns.FishingToast.RINGS[1])
+    M.shownKind = kind
     motion.Show(w.hold)
     M.shown = w
     return w

@@ -361,8 +361,9 @@ end
 -- Motion: a slip rises 10 px into place as it shows (0.35 s), holds, drifts
 -- up 6 more as it fades (0.6 s). Shown again while it shows: the words change
 -- in place with a small lift, and the hold starts again. No queue.
--- T.Motion(slip, anchor, key): anchor(y) places the slip, y the rise; key: the card's
--- (its Cinematic setting). The slip's OnUpdate calls Step
+-- T.Motion(slip, anchor, key): anchor(y) places the slip, y the rise; key: the card's (its
+-- Cinematic setting), or a function giving it (a slip shared by kinds: the meal card's). The
+-- slip's OnUpdate calls Step
 ---------------------------------------------------------------------------
 local IN, OUT, LIFT = 0.35, 0.6, 0.25
 
@@ -395,7 +396,7 @@ function T.Motion(slip, anchor, key)
             if lift >= LIFT then lift = nil else y = y + 4 * math.sin(math.pi * lift / LIFT) end
         end
         anchor(y)
-        slip:SetAlpha(T.Allowed(key) and a * T.Solid() or 0)
+        slip:SetAlpha(T.Allowed(type(key) == "function" and key() or key) and a * T.Solid() or 0)
         return phase
     end
     -- Shows the slip (filled already) for seconds

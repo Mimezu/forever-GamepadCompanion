@@ -33,7 +33,13 @@ function pg.Cards()
             set = function(on) FL.Setting().toast = on end }
     end
     if MC then list[#list + 1] = { key = "ore", label = "Ore and herbs", on = MC.Enabled, set = MC.SetEnabled } end
-    if MD then list[#list + 1] = { key = "meal", label = "Meal", on = MD.Enabled, set = MD.SetEnabled } end
+    if MD then
+        -- (one card each: the meal's, the fire's, the bedroll's minute)
+        for _, k in ipairs({ { "meal", "Meal" }, { "fire", "Campfire" }, { "bag", "Bedroll" } }) do
+            list[#list + 1] = { key = MD.KEYS and MD.KEYS[k[1]] or k[1], label = k[2],
+                on = function() return MD.Enabled(k[1]) end, set = function(on) MD.SetEnabled(on, k[1]) end }
+        end
+    end
     if FC then list[#list + 1] = { key = "flight", label = "Flight", on = FC.Enabled, set = FC.SetEnabled } end
     if D then
         list[#list + 1] = { key = "loot", label = "Loot rolls", on = D.LootOn, set = D.SetLootOn }

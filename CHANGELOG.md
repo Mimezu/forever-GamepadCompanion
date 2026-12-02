@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.94.2 (2026-12-02)
+
+- Cards: **Meal**, **Campfire** and **Bedroll** apart, each on or off and kept in Cinematic or not. Meal: a meal's ten seconds and its Well Fed card; Campfire: the fire's minute and its card; Bedroll: each minute on the bedroll till its Well-Rested stack (1% more XP, three at most). All three on; a Meal card turned off before keeps Campfire and Bedroll off
+- Cards' Paper and Cinematic reach the meal, fire and bedroll line at the bottom left too (the pad-stuck line never)
+
 ## 0.94.1 (2026-12-02)
 
 - Setup › Nodes: **Ores** and **Herbs** open a window each, every vein or herb in one view with its Show / Track / Mute; names dimmed above your skill. Herbs: **All herbs** first, then each herb its own. The card says how many are tracked and muted (the long line that ran past the card is gone)

@@ -198,7 +198,7 @@ ns.Shell.Open("cards")
 assert(pg.built, "the Cards tab builds")
 local keys = {}
 for _, c in ipairs(pg.Cards()) do keys[#keys + 1] = c.key end
-assert(table.concat(keys, ",") == "catch,ore,meal,flight,loot,chat", "the six cards: " .. table.concat(keys, ","))
+assert(table.concat(keys, ",") == "catch,ore,meal,campfire,bedroll,flight,loot,chat", "the eight cards: " .. table.concat(keys, ","))
 for _, k in ipairs(keys) do
     assert(pg.shown[k] and pg.shown[k]:GetChecked(), k .. ": shown by default")
     assert(pg.cine[k] and pg.cine[k]:GetChecked(), k .. ": kept in Cinematic by default")
@@ -211,6 +211,11 @@ assert(T.Scale() == 1 and T.Solid() == 1 and T.Stay() == 1, "the look: as it was
 local function click(check) check:SetChecked(not check:GetChecked()); check.scripts.OnClick(check) end
 click(pg.shown.catch); assert(fishing.toast == false, "catch off")
 click(pg.shown.ore); assert(mining.card == false, "ore off")
+local MD = ns.MealCard
+click(pg.shown.campfire)
+assert(char.campfireCard == false and MD.Enabled("meal") and MD.Enabled("bag"), "campfire off alone")
+click(pg.shown.bedroll)
+assert(char.bedrollCard == false and MD.Enabled("meal") and not MD.Enabled("fire"), "bedroll off alone")
 click(pg.shown.meal); assert(char.mealCard == false, "meal off")
 click(pg.shown.flight); assert(flight.on == false, "flight off")
 click(pg.shown.loot); assert(char.lootCard == false, "loot off")
@@ -219,11 +224,32 @@ ns.Shell.Open("cards")
 assert(not pg.cine.loot:IsEnabled(), "a card off: its Cinematic switch dimmed")
 for _, k in ipairs(keys) do click(pg.shown[k]) end
 assert(fishing.toast == true and mining.card == true and char.mealCard == true and flight.on == true and char.lootCard and char.chatCard, "all on again")
+assert(char.campfireCard == true and char.bedrollCard == true, "campfire and bedroll on again")
+-- (unset, campfire and bedroll take the meal card's switch, as before the split)
+char.campfireCard, char.bedrollCard, char.mealCard = nil, nil, false
+assert(not MD.Enabled("fire") and not MD.Enabled("bag"), "a meal card turned off before: campfire and bedroll stay off")
+char.mealCard = nil
+assert(MD.Enabled("fire") and MD.Enabled("bag") and MD.Enabled("meal"), "on by default")
+char.bedrollCard = false
+assert(MD.Wait("bag", "bag@2", 0, 60) == nil, "Bedroll off: no minute on the line")
+assert(MD.Wait("fire", "fire@2", 0, 60) ~= nil, "Campfire still on: its wait shows")
+MD.EndWait()
+char.bedrollCard = nil
 -- The flight line: Paper and Cinematic, as the slips
 local P = ns.Passage
-assert(P.Look("flight") == 1 and P.Look("meal") == 1, "the flight line: solid by default; the meal's wait never touched")
+assert(P.Look("flight") == 1 and P.Look("meal") == 1, "the lines: solid by default")
+assert(P.Look("pad") == 1, "the pad line: never a card")
 T.Look(true).paper = 0.6
-assert(math.abs(P.Look("flight") - 0.6) < 1e-9 and P.Look("meal") == 1, "Paper: the flight line, not the meal's wait")
+assert(math.abs(P.Look("flight") - 0.6) < 1e-9 and math.abs(P.Look("meal") - 0.6) < 1e-9 and P.Look("pad") == 1,
+    "Paper: the flight line and the meal's wait, never the pad line")
+T.SetInCinematic("bedroll", false)
+FrameGambitDB = { profile = "C", cinematic = { profileName = "C" } }
+assert(P.Look("meal") > 0, "Cinematic: the meal's wait kept while the meal is")
+MD.Wait("bag", "bag@1", 0, 60)
+assert(P.Look("meal") == 0, "Cinematic: the bedroll's minute out of it when Bedroll is")
+MD.EndWait()
+FrameGambitDB = nil
+T.SetInCinematic("bedroll", true)
 FrameGambitDB = { profile = "C", cinematic = { profileName = "C" } }
 click(pg.cine.flight)
 assert(P.Look("flight") == 0, "kept out of Cinematic: the flight line unseen there")
@@ -259,4 +285,4 @@ pg.Preview(true)
 ns.Shell.AddPage({ key = "other", name = "Other", order = 8, build = function() end })
 ns.Shell.Open("other")
 assert(not pg.Previewing(), "leaving the tab stops the preview")
-io.write("PASS: cards tab: six cards, switches, Cinematic, channels, flight line, preview" .. string.char(10))
+io.write("PASS: cards tab: eight cards (meal, campfire, bedroll apart), switches, Cinematic, channels, the lines, preview" .. string.char(10))

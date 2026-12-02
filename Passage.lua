@@ -266,9 +266,12 @@ end
 
 -- The Cards tab's look on an owner's line (P.CARDS: the owners that are cards there): its
 -- Paper, and none in Frame Gambit's Cinematic when kept out of it. Others: as always
-P.CARDS = { flight = "flight" }
+P.CARDS = { flight = "flight",
+    -- (the meal's line: the meal's, the fire's or the bedroll's wait, as it is now)
+    meal = function() local M = ns.MealCard; return M and M.WaitKey and M.WaitKey() or "meal" end }
 function P.Look(owner)
     local key, T = P.CARDS[owner], ns.FishingToast
+    if type(key) == "function" then key = key() end
     if not (key and T and T.Allowed) then return 1 end
     if not T.Allowed(key) then return 0 end
     return T.Solid and T.Solid() or 1

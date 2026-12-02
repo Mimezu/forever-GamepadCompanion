@@ -22,7 +22,7 @@
 - **Loot rolls** and **Party chat** (on, dungeons only): a slip when a group roll ends (item, winner,
   Need/Greed and number, the other rolls of that kind), and party/instance chat on a slip above the
   chat box, each line fading on its own. `DungeonToasts.lua`. Tests: `tests/DungeonToasts.lua`.
-- **Cards tab** (`/gpc cards`): every slip (catch, ore and herbs, meal, flight, loot rolls, party chat): shown,
+- **Cards tab** (`/gpc cards`): every slip (catch, ore and herbs, meal, campfire, bedroll, flight, loot rolls, party chat): shown,
   kept in Frame Gambit's Cinematic; size, paper, linger, Preview; the loot card's lowest quality, whose
   wins, place; the chat card's channels, own lines, where (dungeons or everywhere), lines, place. Unset: as before. `CardsPage.lua`.
   Tests: `tests/CardsPage.lua`.
