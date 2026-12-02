@@ -372,7 +372,7 @@ local function Build()
     if not (T and T.Slip and T.Motion) then return nil end
     local f = T.Slip("GamepadCompanionMealCard", W, H, PAD)
     f:SetFrameStrata("MEDIUM")
-    motion = T.Motion(f, Anchor)
+    motion = T.Motion(f, Anchor, "meal")
     f:SetScript("OnUpdate", function(_, elapsed) motion.Step(elapsed) end)
     return f
 end

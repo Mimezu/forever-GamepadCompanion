@@ -239,24 +239,106 @@ eq(D.ChatPhase(), "out", "Edit Mode over: the sample fades")
 ---------------------------------------------------------------------------
 check(registered[frames.GamepadCompanionLootCard] and registered[frames.GamepadCompanionChatCard], "both cards opt in to Cinematic")
 FrameGambitDB = { profile = "Cinematic", cinematic = { profileName = "Cinematic" } }
-eq(D.Cinematic(), true, "Cinematic read from Frame Gambit")
+eq(T.Cinematic(), true, "Cinematic read from Frame Gambit")
 eq(D.Allowed("loot"), true, "in Cinematic by default: the loot card")
 eq(D.Allowed("chat"), true, "in Cinematic by default: the chat card")
-D.SetChatCinematic(false)
+T.SetInCinematic("chat", false)
 eq(D.OnChat("hi", "Thrall"), nil, "kept out of Cinematic: no chat line")
-eq(char.chatCinematic, false, "the Cinematic setting kept per character")
-D.SetLootCinematic(false)
+eq(char.cards.cine.chat, false, "the Cinematic setting kept per character")
+T.SetInCinematic("loot", false)
 drops["11:1"] = { itemHyperlink = STAFF, startTime = 995, duration = 60, winner = Roll("Jaina", 0, 3), rollInfos = {} }
 eq(D.OnDrop(11, 1), nil, "kept out of Cinematic: no loot card")
 FrameGambitDB.profile = "Default"
-eq(D.Cinematic(), false, "Cinematic off")
+eq(T.Cinematic(), false, "Cinematic off")
 check(D.OnChat("hi", "Thrall") ~= nil, "Cinematic off: the line shows")
 local cc = frames.GamepadCompanionChatCard
 FrameGambitDB.profile = "Cinematic"
 cc.scripts.OnUpdate(cc, 0.016)
 eq(cc.alpha, 0, "Cinematic turned on: the card up goes out of sight")
 FrameGambitDB = nil
-D.SetLootCinematic(true); D.SetChatCinematic(true)
+T.SetInCinematic("loot", true); T.SetInCinematic("chat", true)
+eq(char.cards.cine.chat, nil, "kept in Cinematic: the default again")
+
+---------------------------------------------------------------------------
+-- The Cards tab's choices: unset, as at first
+---------------------------------------------------------------------------
+eq(D.LootQuality(), 0, "loot: all qualities by default")
+eq(D.LootWhose(), "all", "loot: all wins by default")
+eq(D.LootPlace(), "rolls", "loot: on the rolls by default")
+eq(D.ChatPlace(), "chat", "chat: above the chat box by default")
+eq(D.LineCount(), 5, "chat: 5 lines by default")
+check(D.Channel("party") and D.Channel("instance") and not D.Channel("say") and not D.Channel("whisper"),
+    "chat: party and instance by default")
+D.ClearChat(true)
+-- The lowest quality: a green under Rare is not shown
+D.SetLootQuality(3)
+drops["12:1"] = { itemHyperlink = STAFF, startTime = 995, duration = 60, winner = Roll("Jaina", 0, 3), rollInfos = {} }
+eq(D.OnDrop(12, 1), nil, "below the lowest quality: no card")
+drops["12:2"] = { itemHyperlink = BLUE, startTime = 995, duration = 60, winner = Roll("Jaina", 0, 3), rollInfos = {} }
+check(D.OnDrop(12, 2) ~= nil, "a rare at Rare: a card")
+D.SetLootQuality(0)
+-- Mine only: another's win is not shown, the player's is
+D.SetLootWhose("mine")
+drops["12:3"] = { itemHyperlink = STAFF, startTime = 995, duration = 60, winner = Roll("Jaina", 0, 3), rollInfos = {} }
+eq(D.OnDrop(12, 3), nil, "mine only: not another's win")
+drops["12:4"] = { itemHyperlink = STAFF, startTime = 995, duration = 60, winner = Roll("Me", 3, 50, { isSelf = true }), rollInfos = {} }
+check(D.OnDrop(12, 4) ~= nil, "mine only: the player's win")
+D.SetLootWhose("all")
+-- A stale value read as the default
+char.lootPlace = "nowhere"
+eq(D.LootPlace(), "rolls", "an unknown place: the default")
+-- Channels: say off by default, on when chosen; whispers named in red ink
+eq(D.OnChat("hello", "Thrall", nil, "say"), nil, "say: off by default")
+D.SetChannel("say", true)
+check(D.OnChat("hello", "Thrall", nil, "say") ~= nil, "say: on when chosen")
+eq(frames.GamepadCompanionChatCard.kicker.text, "SAY", "say: its kicker")
+D.SetChannel("whisper", true)
+local wl = D.OnChat("psst", "Jaina", nil, "whisper")
+eq(wl.row.name.color[1], T.RUBRIC[1], "a whisper's name in red ink")
+D.SetChannel("instance", false)
+eq(D.OnChat("x", "Thrall", nil, "instance"), nil, "instance turned off")
+-- The player's own lines can be left out
+D.SetChatMine(false)
+eq(D.OnChat("ok", "Me", "Player-1-ME"), nil, "own lines left out")
+D.SetChatMine(true)
+-- Fewer lines
+D.SetLineCount(3)
+for i = 1, 6 do D.OnChat("n" .. i, "Thrall") end
+eq(#D.lines, 3, "3 lines at most")
+D.SetLineCount(5)
+-- Linger: a line stays longer
+T.Look(true).stay = "long"
+D.ClearChat(true)
+D.OnChat("a", "Thrall"); D.OnChat("b", "Thrall")
+for _ = 1, 90 do D.ChatStep(0.1) end   -- 9 s: past 7, under 10.5
+eq(#D.lines, 2, "linger long: the older line still up at 9 s")
+T.Look(true).stay = nil
+
+---------------------------------------------------------------------------
+-- The look, shared by every slip (here the catch card): paper, size, Cinematic
+---------------------------------------------------------------------------
+local catchWords = T.Words({ name = "Raw Brilliant Smallfish", q = 1, ever = 12, outingTotal = 3, place = "Crystal Lake" })
+T.Show(catchWords, "icon", 1)
+T.Step(0.4)
+local cat = frames.GamepadCompanionCatchCard
+eq(cat.alpha, 1, "the catch card: solid by default")
+T.Look(true).paper = 0.5
+T.Step(0.016)
+eq(cat.alpha, 0.5, "paper 50%: half seen")
+T.Look(true).scale = 1.2
+local scaled
+cat.SetScale = function(_, v) scaled = v end
+T.Show(catchWords, "icon", 1)
+eq(scaled, 1.2, "size 120%: set as it shows")
+FrameGambitDB = { profile = "C", cinematic = { profileName = "C" } }
+T.SetInCinematic("catch", false)
+T.Step(0.016)
+eq(cat.alpha, 0, "kept out of Cinematic: the catch card unseen")
+T.SetInCinematic("catch", true)
+T.Step(0.016)
+eq(cat.alpha, 0.5, "kept in Cinematic: seen")
+FrameGambitDB = nil
+char.cards = nil
 
 io.write(("%d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

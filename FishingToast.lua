@@ -284,18 +284,63 @@ function T.FillSlip(f, w, icon, ring)
 end
 
 ---------------------------------------------------------------------------
+-- The cards' look (the Cards tab), per character: size, paper (how solid), linger (each
+-- card's own time, longer or shorter) and, per card, kept in Frame Gambit's Cinematic. Unset:
+-- as they always were. Card keys: catch, ore, meal, loot, chat
+---------------------------------------------------------------------------
+T.STAYS = { short = 0.7, normal = 1, long = 1.5 }
+local NONE = {}
+-- The look's settings (write: made when missing)
+function T.Look(write)
+    local Sh = ns.Shared
+    if not (Sh and Sh.CharDB) then return write and {} or NONE end
+    local c = Sh.CharDB()
+    if type(c.cards) ~= "table" then
+        if not write then return NONE end
+        c.cards = {}
+    end
+    return c.cards
+end
+function T.Scale() return tonumber(T.Look().scale) or 1 end
+function T.Solid() return tonumber(T.Look().paper) or 1 end
+function T.Stay() return T.STAYS[T.Look().stay] or 1 end
+-- Frame Gambit's Cinematic is on (its profile is the Cinematic one; read only)
+function T.Cinematic()
+    local db = _G.FrameGambitDB
+    local c = type(db) == "table" and type(db.cinematic) == "table" and db.cinematic or nil
+    return c ~= nil and type(c.profileName) == "string" and db.profile == c.profileName
+end
+function T.InCinematic(key)
+    local cine = T.Look().cine
+    return not (type(cine) == "table" and cine[key] == false)
+end
+function T.SetInCinematic(key, on)
+    local look = T.Look(true)
+    if type(look.cine) ~= "table" then look.cine = {} end
+    if on then look.cine[key] = nil else look.cine[key] = false end
+end
+-- A card may be seen now: Cinematic off, or kept in it
+function T.Allowed(key) return key == nil or not T.Cinematic() or T.InCinematic(key) end
+
+local slips = {}   -- every slip with a motion: a new size shows at once
+function T.ApplyLook()
+    for _, s in ipairs(slips) do if s.SetScale then s:SetScale(T.Scale()) end end
+end
+
+---------------------------------------------------------------------------
 -- Motion: a slip rises 10 px into place as it shows (0.35 s), holds, drifts
 -- up 6 more as it fades (0.6 s). Shown again while it shows: the words change
 -- in place with a small lift, and the hold starts again. No queue.
--- T.Motion(slip, anchor): anchor(y) places the slip, y the rise. The slip's
--- OnUpdate calls Step
+-- T.Motion(slip, anchor, key): anchor(y) places the slip, y the rise; key: the card's
+-- (its Cinematic setting). The slip's OnUpdate calls Step
 ---------------------------------------------------------------------------
 local IN, OUT, LIFT = 0.35, 0.6, 0.25
 
 local function Out(x) return 1 - (1 - x) * (1 - x) end
 local function Ease(x) return x * x end
 
-function T.Motion(slip, anchor)
+function T.Motion(slip, anchor, key)
+    slips[#slips + 1] = slip
     local phase, t, hold, lift = nil, 0, 4, nil   -- phase: "in", "hold", "out"
     local held = false                             -- Edit Mode's sample: stays
     local m = {}
@@ -319,12 +364,13 @@ function T.Motion(slip, anchor)
             if lift >= LIFT then lift = nil else y = y + 4 * math.sin(math.pi * lift / LIFT) end
         end
         anchor(y)
-        slip:SetAlpha(a)
+        slip:SetAlpha(T.Allowed(key) and a * T.Solid() or 0)
         return phase
     end
     -- Shows the slip (filled already) for seconds
     function m.Show(seconds)
-        hold = seconds or 4
+        hold = (seconds or 4) * T.Stay()
+        if slip.SetScale then slip:SetScale(T.Scale()) end
         if phase then
             -- (already up, or going: stays, a small lift, the hold again)
             lift = 0
@@ -361,7 +407,7 @@ end
 
 local function Build()
     local f = T.Slip("GamepadCompanionCatchCard", W, H, M)
-    motion = T.Motion(f, Anchor)
+    motion = T.Motion(f, Anchor, "catch")
     f:SetScript("OnUpdate", function(_, elapsed) motion.Step(elapsed) end)
     return f
 end

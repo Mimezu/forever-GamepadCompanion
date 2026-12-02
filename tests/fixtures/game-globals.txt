@@ -252,3 +252,7 @@ C_AuctionHouse
 GetBonusBarOffset
 CameraZoomOut
 SetGamePadCursorControl
+GroupLootContainer
+ChatFrame1
+FrameGambitDB
+FrameGambitAPI

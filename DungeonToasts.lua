@@ -8,12 +8,14 @@
 -- only a drop seen rolling or one that ended just now (a /reload doesn't replay the old ones).
 -- Two drops at once: the second follows after D.LOOT_MIN s of the first.
 --
--- The chat card: party and instance chat, a line each. A new line comes in at the foot and the
--- card stays D.LINE_HOLD s more; each line fades out on its own after D.LINE_HOLD s. Above the
--- chat box.
+-- The chat card: party and instance chat (and, chosen, say and whispers), a line each. A new
+-- line comes in at the foot and the card stays D.LINE_HOLD s more; each line fades out on its
+-- own after D.LINE_HOLD s. Above the chat box.
 --
 -- Frame Gambit's Cinematic: both opt in to stay (FrameGambitAPI.RegisterCinematicWindow); each
--- can be kept out of it (D.SetLootCinematic, D.SetChatCinematic). Pure: tests/DungeonToasts.lua
+-- can be kept out of it (the Cards tab: FishingToast's T.SetInCinematic). Their own choices
+-- (Cards tab): the loot card's lowest quality, whose wins and place; the chat card's channels,
+-- the player's own lines, how many lines and place. Pure: tests/DungeonToasts.lua
 local _, ns = ...
 local Sh = ns.Shared
 local D = {}
@@ -35,7 +37,7 @@ D.MAX_LINES = 5     -- chat lines on the card at most (the oldest goes)
 local NBSP, DOT = "\194\160", "\194\183"
 
 ---------------------------------------------------------------------------
--- Settings: per character, on unless turned off (Setup > Windows)
+-- Settings: per character, on unless turned off (the Cards tab). Unset: as at first
 ---------------------------------------------------------------------------
 function D.LootOn() return Sh.CharDB().lootCard ~= false end
 function D.SetLootOn(on) Sh.CharDB().lootCard = on and true or false end
@@ -45,22 +47,54 @@ function D.SetChatOn(on)
     if not on and D.ClearChat then D.ClearChat() end
 end
 
--- Frame Gambit's Cinematic is on (its profile is the Cinematic one; read only)
-function D.Cinematic()
-    local db = _G.FrameGambitDB
-    local c = type(db) == "table" and type(db.cinematic) == "table" and db.cinematic or nil
-    return c ~= nil and type(c.profileName) == "string" and db.profile == c.profileName
+-- The loot card: the lowest quality shown (0: all), whose wins ("all", "mine"), its place
+D.QUALITIES = { { 0, "All" }, { 2, "Uncommon" }, { 3, "Rare" }, { 4, "Epic" } }
+D.WHOSE = { { "all", "All" }, { "mine", "Mine" } }
+D.LOOT_PLACES = { { "rolls", "Rolls" }, { "top", "Top" }, { "centre", "Centre" } }
+-- The chat card: its channels, the player's own lines, lines at most, its place
+D.CHANNELS = { { "party", "Party" }, { "instance", "Instance" }, { "say", "Say" }, { "whisper", "Whispers" } }
+D.CHANNEL_DEFAULT = { party = true, instance = true, say = false, whisper = false }
+D.LINE_COUNTS = { { 3, "3" }, { 5, "5" }, { 8, "8" } }
+D.CHAT_PLACES = { { "chat", "Chat box" }, { "left", "Left" }, { "top", "Top" } }
+
+local function Pick(key, list, default)
+    local v = Sh.CharDB()[key]
+    for _, item in ipairs(list) do if item[1] == v then return v end end
+    return default
 end
--- Shown in Cinematic (on unless turned off): the cards opt in to stay (FrameGambitAPI)
-function D.LootCinematic() return Sh.CharDB().lootCinematic ~= false end
-function D.SetLootCinematic(on) Sh.CharDB().lootCinematic = on and true or false end
-function D.ChatCinematic() return Sh.CharDB().chatCinematic ~= false end
-function D.SetChatCinematic(on) Sh.CharDB().chatCinematic = on and true or false end
--- A card may show now: Cinematic off, or kept in it
+function D.LootQuality() return Pick("lootQuality", D.QUALITIES, 0) end
+function D.SetLootQuality(v) Sh.CharDB().lootQuality = v end
+function D.LootWhose() return Pick("lootWhose", D.WHOSE, "all") end
+function D.SetLootWhose(v) Sh.CharDB().lootWhose = v end
+function D.LootPlace() return Pick("lootPlace", D.LOOT_PLACES, "rolls") end
+function D.SetLootPlace(v) Sh.CharDB().lootPlace = v end
+function D.Channel(key)
+    local set = Sh.CharDB().chatChannels
+    if type(set) == "table" and set[key] ~= nil then return set[key] == true end
+    return D.CHANNEL_DEFAULT[key] == true
+end
+function D.SetChannel(key, on)
+    local char = Sh.CharDB()
+    if type(char.chatChannels) ~= "table" then char.chatChannels = {} end
+    char.chatChannels[key] = on and true or false
+end
+function D.ChatMine() return Sh.CharDB().chatMine ~= false end
+function D.SetChatMine(on) Sh.CharDB().chatMine = on and true or false end
+function D.LineCount() return Pick("chatLines", D.LINE_COUNTS, D.MAX_LINES) end
+function D.SetLineCount(v) Sh.CharDB().chatLines = v end
+function D.ChatPlace() return Pick("chatPlace", D.CHAT_PLACES, "chat") end
+function D.SetChatPlace(v) Sh.CharDB().chatPlace = v end
+
+-- Frame Gambit's Cinematic: FishingToast's, per card (on unless turned off)
+local function Look() return ns.FishingToast end
 function D.Allowed(which)
-    if not D.Cinematic() then return true end
-    if which == "loot" then return D.LootCinematic() end
-    return D.ChatCinematic()
+    local T = Look()
+    return not (T and T.Allowed) or T.Allowed(which)
+end
+-- Each card's time (its own, longer or shorter: the Cards tab's Linger)
+local function Stay()
+    local T = Look()
+    return T and T.Stay and T.Stay() or 1
 end
 local function OptIn(f)
     local api = _G.FrameGambitAPI
@@ -132,6 +166,7 @@ function D.LootWords(info)
     local w = { kind = kind, q = D.LinkQuality(link), title = D.LinkName(link) or "An item" }
     w.kicker = (label and label:upper() or "WON") .. (n and ("  " .. DOT .. "  " .. n) or "")
     local me = Plain(winner.isSelf) == true
+    w.mine = me
     w.line1 = me and "You win" or ((D.Short(winner.playerName) or "Someone") .. " wins")
     local others, wguid = {}, Plain(winner.playerGUID)
     for _, r in ipairs(rolls) do
@@ -165,11 +200,15 @@ local loot, lootMotion
 local queue, upAt = {}, nil
 D.queue = queue
 
--- Where the roll frames were; y: the rise
+-- Where the roll frames were (or the top, the centre: the Cards tab); y: the rise
 local function LootAnchor(y)
-    local box = _G.GroupLootContainer
+    local box, place = _G.GroupLootContainer, D.LootPlace()
     loot:ClearAllPoints()
-    if box then
+    if place == "top" then
+        loot:SetPoint("TOP", UIParent, "TOP", 0, -150 + (y or 0))
+    elseif place == "centre" then
+        loot:SetPoint("BOTTOM", UIParent, "CENTER", 0, 90 + (y or 0))
+    elseif box then
         loot:SetPoint("BOTTOM", box, "BOTTOM", 0, 6 + (y or 0))
     else
         loot:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 300 + (y or 0))
@@ -188,11 +227,10 @@ local function BuildLoot()
     if not (T and T.Slip and T.Motion) then return nil end
     local f = T.Slip("GamepadCompanionLootCard", LW, LH, LM)
     f:SetFrameStrata("MEDIUM")
-    lootMotion = T.Motion(f, LootAnchor)
+    lootMotion = T.Motion(f, LootAnchor, "loot")
     OptIn(f)
     f:SetScript("OnUpdate", function(_, elapsed)
         local phase = lootMotion.Step(elapsed)
-        if phase and not D.Allowed("loot") then f:SetAlpha(0) end
         -- (the next drop, once this one was read)
         if #queue > 0 and (not phase or (phase == "hold" and upAt and (Call(GetTime) or 0) - upAt >= D.LOOT_MIN)) then
             ShowLoot(table.remove(queue, 1))
@@ -273,6 +311,8 @@ function D.OnDrop(encounterID, listKey)
     if not (rolling[key] or JustEnded(info)) then done[key] = true; return nil end
     done[key], rolling[key] = true, nil
     if not (D.LootOn() and D.InDungeon() and D.Allowed("loot")) then return nil end
+    if D.LootWhose() == "mine" and not w.mine then return nil end
+    if w.q and w.q < D.LootQuality() then return nil end
     return D.QueueLoot(w, Icon(Plain(info.itemHyperlink)))
 end
 
@@ -287,11 +327,16 @@ local lines = {}   -- oldest first: { name, text, me, age, row }
 D.lines = lines
 local held = false   -- Edit Mode's sample: the lines stay
 
--- Above the chat box (its tabs clear), wherever it is; y: the rise
+-- Above the chat box (its tabs clear), wherever it is (or the left, the top: the Cards tab);
+-- y: the rise
 local function ChatAnchor(y)
-    local box = _G.ChatFrame1
+    local box, place = _G.ChatFrame1, D.ChatPlace()
     chat:ClearAllPoints()
-    if box then
+    if place == "left" then
+        chat:SetPoint("BOTTOMLEFT", UIParent, "LEFT", 38, -40 + (y or 0))
+    elseif place == "top" then
+        chat:SetPoint("TOP", UIParent, "TOP", 0, -110 + (y or 0))
+    elseif box then
         chat:SetPoint("BOTTOMLEFT", box, "TOPLEFT", -4, 34 + (y or 0))
     else
         chat:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 38, 284 + (y or 0))
@@ -331,10 +376,8 @@ local function BuildChat()
     T.Paper(f)
     T.Kicker(f, CM, -17)
     chat = f
-    chatMotion = T.Motion(f, ChatAnchor)
-    f:SetScript("OnUpdate", function(_, elapsed)
-        if D.ChatStep(elapsed) and not D.Allowed("chat") then f:SetAlpha(0) end
-    end)
+    chatMotion = T.Motion(f, ChatAnchor, "chat")
+    f:SetScript("OnUpdate", function(_, elapsed) D.ChatStep(elapsed) end)
     OptIn(f)
     return f
 end
@@ -388,15 +431,15 @@ function D.ChatStep(elapsed)
         shownH = nil
         return nil
     end
-    local removed = false
+    local removed, hold = false, D.LINE_HOLD * Stay()
     for i = #lines, 1, -1 do
         local l = lines[i]
         if not held and phase ~= "out" then l.age = l.age + elapsed end
         l.fresh = math.min(IN, (l.fresh or 0) + elapsed)
         local a = l.fresh / IN
         -- (the newest fades with the card)
-        local gone = i < #lines and l.age > D.LINE_HOLD
-        if gone then a = math.min(a, 1 - (l.age - D.LINE_HOLD) / OUT) end
+        local gone = i < #lines and l.age > hold
+        if gone then a = math.min(a, 1 - (l.age - hold) / OUT) end
         if gone and a <= 0 then
             Free(table.remove(lines, i).row)
             removed = true
@@ -408,24 +451,33 @@ function D.ChatStep(elapsed)
     return phase
 end
 
--- One line said: name (the sender), text, me (the player's own), kind ("party"/"instance")
-function D.AddLine(name, text, me)
+-- A channel's kicker and its names' ink
+local KICKERS = { party = "PARTY", instance = "PARTY", say = "SAY", whisper = "WHISPER" }
+local function NameInk(T, channel, me)
+    if me then return T.INK_FADED end
+    if channel == "whisper" then return T.RUBRIC end
+    if channel == "say" then return T.INK end
+    return T.LAPIS
+end
+
+-- One line said: name (the sender), text, me (the player's own), channel (D.CHANNELS' key)
+function D.AddLine(name, text, me, channel)
     if not chat then BuildChat() end
     if not chat then return nil end
     local T = ns.FishingToast
-    if #lines >= D.MAX_LINES then Free(table.remove(lines, 1).row) end
+    while #lines >= D.LineCount() do Free(table.remove(lines, 1).row) end
     local l = { age = 0, me = me, row = Row() }
     -- (a secret name or text is shown as it is, never read)
     l.name = secret(name) and name or (D.Short(name) or "?")
     l.text = text
     l.row.name:SetText(l.name)
-    local ink = me and T.INK_FADED or T.LAPIS
+    local ink = NameInk(T, channel, me)
     l.row.name:SetTextColor(ink[1], ink[2], ink[3])
     l.row.text:SetText(text)
     l.row.name:SetAlpha(0); l.row.text:SetAlpha(0)
     l.row.name:Show(); l.row.text:Show()
     lines[#lines + 1] = l
-    T.SetKicker(chat, "PARTY", CW - CM)
+    T.SetKicker(chat, KICKERS[channel] or "PARTY", CW - CM)
     settling = Layout(lines[2] and 1 / 60 or 0)
     chatMotion.Show(D.LINE_HOLD)
     return l
@@ -433,22 +485,26 @@ end
 
 function D.ChatPhase() return chatMotion and chatMotion.Phase() end
 
-local CHAT_EVENTS = { "CHAT_MSG_PARTY", "CHAT_MSG_PARTY_LEADER", "CHAT_MSG_INSTANCE_CHAT", "CHAT_MSG_INSTANCE_CHAT_LEADER" }
+-- The chat events and their channel
+local CHAT_EVENTS = { CHAT_MSG_PARTY = "party", CHAT_MSG_PARTY_LEADER = "party", CHAT_MSG_INSTANCE_CHAT = "instance",
+    CHAT_MSG_INSTANCE_CHAT_LEADER = "instance", CHAT_MSG_SAY = "say", CHAT_MSG_WHISPER = "whisper" }
 D.CHAT_EVENTS = CHAT_EVENTS
 
--- A chat event's text and sender
-function D.OnChat(text, sender, guid)
-    if not (D.ChatOn() and D.InDungeon() and D.Allowed("chat")) then return nil end
+-- A chat event's text, sender and channel (party when none is given)
+function D.OnChat(text, sender, guid, channel)
+    channel = channel or "party"
+    if not (D.ChatOn() and D.InDungeon() and D.Allowed("chat") and D.Channel(channel)) then return nil end
     if text == nil or (not secret(text) and text == "") then return nil end
     local mine = Plain(guid) ~= nil and Plain(guid) == Plain(Call(UnitGUID, "player"))
-    return D.AddLine(sender, text, mine)
+    if mine and not D.ChatMine() then return nil end
+    return D.AddLine(sender, text, mine, channel)
 end
 
 ---------------------------------------------------------------------------
 -- Events
 ---------------------------------------------------------------------------
 local events = CreateFrame("Frame")
-for _, ev in ipairs(CHAT_EVENTS) do pcall(events.RegisterEvent, events, ev) end
+for ev in pairs(CHAT_EVENTS) do pcall(events.RegisterEvent, events, ev) end
 for _, ev in ipairs({ "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_CLEAR_HISTORY", "PLAYER_ENTERING_WORLD" }) do
     pcall(events.RegisterEvent, events, ev)
 end
@@ -462,7 +518,7 @@ events:SetScript("OnEvent", function(_, event, ...)
         if not D.InDungeon() then D.ClearChat() end
     else
         local text, sender = ...
-        D.OnChat(text, sender, select(12, ...))
+        D.OnChat(text, sender, select(12, ...), CHAT_EVENTS[event])
     end
 end)
 
@@ -483,8 +539,8 @@ function D.EditMode(on)
             D.ClearChat(true)
             held = true
             chatMotion.Hold(true)
-            D.AddLine("Thrall", "Pull after drink", false)
-            D.AddLine("Jaina", "Ready", false)
+            D.AddLine("Thrall", "Pull after drink", false, "party")
+            D.AddLine("Jaina", "Ready", false, "party")
         end
     else
         held = false

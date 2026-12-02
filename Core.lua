@@ -744,7 +744,7 @@ local commandHelp = {
     "/gpc rumble  moments · test: each motor",
     "/gpc light  moments: light",
     "/gpc hush  on | off | resting",
-    "/gpc gestures | setup  their tab",
+    "/gpc gestures | setup | cards  their tab",
     "/gpc lab  tuning and probes",
     "/gpc debug  why it vibrates",
     "/gpc perf  Moments timing",
@@ -816,7 +816,7 @@ SlashCmdList.GAMEPADCOMPANION = function(message)
         API.OpenMoments(command == "light" and "light" or nil)
         return
     end
-    if (command == "gestures" or command == "setup" or command == "lab") and API.OpenPage then
+    if (command == "gestures" or command == "setup" or command == "cards" or command == "lab") and API.OpenPage then
         if command == "lab" and API.SetLab then API.SetLab(true) end
         API.OpenPage(command)
         return

@@ -259,7 +259,7 @@ local function Build()
     local f = T.Slip("GamepadCompanionOreCard", W, H, M)
     f.line3 = T.Text(f, T.BODY_FONT, 11, T.RUBRIC)
     f.line3:SetPoint("TOPLEFT", f, "TOPLEFT", M + 46, -87)
-    motion = T.Motion(f, Anchor)
+    motion = T.Motion(f, Anchor, "ore")
     f:SetScript("OnUpdate", function(_, elapsed) motion.Step(elapsed) end)
     return f
 end

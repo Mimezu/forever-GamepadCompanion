@@ -320,7 +320,7 @@ local TOPICS = {
         { "/gpc", "window" }, { "/gpc moments", "moments" }, { "/gpc pad", "controller" }, { "/gpc touch", "touchpad" },
         { "/gpc bars", "bar layout" }, { "/gpc bars nudge", "move a bar without Edit Mode" }, { "/gpc light", "moments: light" }, { "/gpc rumble", "same as moments" },
         { "/gpc rumble test", "each motor" },
-        { "/gpc gestures", "gestures" }, { "/gpc setup", "setup" }, { "/gpc lab", "lab, on for good" },
+        { "/gpc gestures", "gestures" }, { "/gpc setup", "setup" }, { "/gpc cards", "cards" }, { "/gpc lab", "lab, on for good" },
         { "/gpc on | off", "my bar layout" }, { "/gpc reset", "both bar layouts" }, { "/gpc gamepad", "Blizzard options" },
         { "/gpc edit", "Edit Mode layout" }, { "/gpc help", "commands in chat" } } },
     { key = "credits", name = "Credits", glyph = "topic-credits", points = {

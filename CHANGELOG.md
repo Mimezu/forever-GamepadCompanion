@@ -1,13 +1,21 @@
 # Changelog
 
+## 0.93.0 (2026-12-01)
+
+- **Cards** tab (`/gpc cards`), for the slips that rise and fade: catch, ore and herbs, meal, loot rolls, party chat. Unset, each is as before
+- Each card: on or off, and kept in Frame Gambit's Cinematic or not. The switches moved here from Setup (Windows, Fishing)
+- Look, for all: Size (80-130%), Paper (how solid), Linger (Short, Normal, Long), and Preview to see them where they rest
+- Loot rolls: Lowest quality (All, Uncommon, Rare, Epic), Wins (All or Mine), Place (Rolls, Top, Centre)
+- Party chat: Channels (Party, Instance, Say, Whispers; whispers named in red ink), Own lines, Lines (3, 5, 8), Place (Chat box, Left, Top)
+
 ## 0.92.1 (2026-12-01)
 
 - The loot and chat cards stay in Frame Gambit's Cinematic (they opt in through its API). Each can be kept out of it (per character; the switch comes with the cards' options)
 
 ## 0.92.0 (2026-12-01)
 
-- **Loot rolls** (Setup › Windows, on): in a dungeon, when a group roll ends, a slip where the roll frames were: the item in its quality's ink, who won, Need or Greed and the number; under it, the other rolls of that kind. From the game's loot history; a /reload doesn't replay old drops
-- **Party chat** (Setup › Windows, on): in a dungeon, party and instance chat on a slip above the chat box. A new line keeps it up; each line fades on its own after 7 s
+- **Loot rolls** (Setup â€º Windows, on): in a dungeon, when a group roll ends, a slip where the roll frames were: the item in its quality's ink, who won, Need or Greed and the number; under it, the other rolls of that kind. From the game's loot history; a /reload doesn't replay old drops
+- **Party chat** (Setup â€º Windows, on): in a dungeon, party and instance chat on a slip above the chat box. A new line keeps it up; each line fades on its own after 7 s
 
 ## 0.91.2 (2026-11-30)
 
