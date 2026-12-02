@@ -11,6 +11,7 @@ C_EventUtils
 C_GamePad
 C_GamepadUI
 C_Item
+C_LootHistory
 C_Map
 C_MountJournal
 C_NamePlate

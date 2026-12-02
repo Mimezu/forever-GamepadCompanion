@@ -19,6 +19,9 @@
   Tests: `tests/FlightList.lua`.
 - **Flight card** (on): in the air, the time left and the stops on the way; B twice lands at the
   next stop. [FLIGHT-LIST](FLIGHT-LIST.md). Tests: `tests/FlightCard.lua`.
+- **Loot rolls** and **Party chat** (on, dungeons only): a slip when a group roll ends (item, winner,
+  Need/Greed and number, the other rolls of that kind), and party/instance chat on a slip above the
+  chat box, each line fading on its own. `DungeonToasts.lua`. Tests: `tests/DungeonToasts.lua`.
 - **Window styles** A (controller, default), B (Legacy window) and C (classic):
   `/gpc style A|B|C`.
 

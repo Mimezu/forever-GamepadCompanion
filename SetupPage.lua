@@ -384,7 +384,7 @@ end
 local function BuildCamera(frame)
     local AT = ns.AutorunTurn
     if not AT then return end
-    local card = S.Card(frame, "Camera", 0, -330, COL, 110, "Interface\\Icons\\Ability_Rogue_Sprint")
+    local card = S.Card(frame, "Camera", 0, -330, COL, 104, "Interface\\Icons\\Ability_Rogue_Sprint")
     local check = S.NewCheck(card, "Autorun turns too", 12, -38, function(self)
         AT.SetEnabled(self:GetChecked() == true)
     end, COL - 60)
@@ -412,9 +412,9 @@ end
 -- Windows: the combined bag as a plain grid for the d-pad; the flight list
 ---------------------------------------------------------------------------
 local function BuildBags(frame)
-    local BG, FLT, FC, FL, MC = ns.BagGrid, ns.FlightList, ns.FlightCard, ns.FishingLure, ns.MealCard
+    local BG, FLT, FC, FL, MC, DT = ns.BagGrid, ns.FlightList, ns.FlightCard, ns.FishingLure, ns.MealCard, ns.DungeonToasts
     if not (BG or FLT) then return end
-    local card = S.Card(frame, "Windows", 0, -450, COL, 138, "Interface\\Icons\\INV_Misc_Bag_08")
+    local card = S.Card(frame, "Windows", 0, -444, COL, 160, "Interface\\Icons\\INV_Misc_Bag_08")
     if BG then
         local check = S.NewCheck(card, "Bag grid", 12, -38, function(self)
             BG.SetEnabled(self:GetChecked() == true)
@@ -461,6 +461,23 @@ local function BuildBags(frame)
         S.Tooltip(check, "Meal card", "Above the player frame")
         pg.mealCard = check
         pg.refresh[#pg.refresh + 1] = function() check:SetChecked(MC.Enabled()) end
+    end
+    -- (in dungeons: the loot card where the rolls were, the chat card above the chat box)
+    if DT then
+        local lootCheck = S.NewCheck(card, "Loot rolls", 12, -122, function(self)
+            DT.SetLootOn(self:GetChecked() == true)
+        end, COL / 2 - 20)
+        S.Tooltip(lootCheck, "Loot rolls", "In dungeons")
+        pg.lootCard = lootCheck
+        local chatCheck = S.NewCheck(card, "Party chat", COL / 2, -122, function(self)
+            DT.SetChatOn(self:GetChecked() == true)
+        end, COL / 2 - 20)
+        S.Tooltip(chatCheck, "Party chat", "In dungeons")
+        pg.chatCard = chatCheck
+        pg.refresh[#pg.refresh + 1] = function()
+            lootCheck:SetChecked(DT.LootOn())
+            chatCheck:SetChecked(DT.ChatOn())
+        end
     end
 end
 

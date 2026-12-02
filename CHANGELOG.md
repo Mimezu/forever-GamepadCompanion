@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.92.0 (2026-12-01)
+
+- **Loot rolls** (Setup › Windows, on): in a dungeon, when a group roll ends, a slip where the roll frames were: the item in its quality's ink, who won, Need or Greed and the number; under it, the other rolls of that kind. From the game's loot history; a /reload doesn't replay old drops
+- **Party chat** (Setup › Windows, on): in a dungeon, party and instance chat on a slip above the chat box. A new line keeps it up; each line fades on its own after 7 s
+
 ## 0.91.2 (2026-11-30)
 
 - Without gamepad mode (the pad bars on), Square at the mailbox opens all mail while the inbox shows Open All. In gamepad mode the game's own Square prompt does it, as before
