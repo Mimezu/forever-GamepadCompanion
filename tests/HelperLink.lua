@@ -1149,9 +1149,9 @@ do
     c = K.EncodeCompact(zero); c[6][2] = 8
     assert(select(2, K.DecodeCompact(c)) == "value", "value")
     assert(select(2, K.DecodeCompact({})) == "length", "empty")
-    -- the hold nibble 10-14 is never a line (15 is the second header's mark); a second header with
+    -- the hold nibble 11-14 is never a line (10 is Talk, 15 the second header's mark); a second header with
     -- no flag or an unknown one neither; a goblin line a cell short is "length"
-    for h = 10, 14 do
+    for h = 11, 14 do
         c = K.EncodeCompact(zero)
         c[5][2] = (h % 2) * 4; c[5][3] = math.floor(h / 2)
         assert(select(2, K.DecodeCompact(c)) == "value", "hold " .. h)
