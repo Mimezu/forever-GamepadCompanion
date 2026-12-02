@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.92.1 (2026-12-01)
+
+- The loot and chat cards stay in Frame Gambit's Cinematic (they opt in through its API). Each can be kept out of it (per character; the switch comes with the cards' options)
+
 ## 0.92.0 (2026-12-01)
 
 - **Loot rolls** (Setup › Windows, on): in a dungeon, when a group roll ends, a slip where the roll frames were: the item in its quality's ink, who won, Need or Greed and the number; under it, the other rolls of that kind. From the game's loot history; a /reload doesn't replay old drops

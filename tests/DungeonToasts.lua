@@ -55,6 +55,8 @@ C_LootHistory = {
     GetLootHistoryTime = function() return historyTime end,
 }
 C_Item = { GetItemIconByID = function(id) return "icon" .. id end }
+local registered = {}
+FrameGambitAPI = { RegisterCinematicWindow = function(f) registered[f] = true; return true end }
 
 local char = {}
 local ns = { Shared = { CharDB = function() return char end }, FishingLure = { Setting = function()
@@ -231,6 +233,30 @@ for _ = 1, 200 do D.ChatStep(0.1) end
 eq(#D.lines, 2, "Edit Mode: the sample stays")
 D.EditMode(false)
 eq(D.ChatPhase(), "out", "Edit Mode over: the sample fades")
+
+---------------------------------------------------------------------------
+-- Frame Gambit's Cinematic: the cards opted in; each kept there unless turned off
+---------------------------------------------------------------------------
+check(registered[frames.GamepadCompanionLootCard] and registered[frames.GamepadCompanionChatCard], "both cards opt in to Cinematic")
+FrameGambitDB = { profile = "Cinematic", cinematic = { profileName = "Cinematic" } }
+eq(D.Cinematic(), true, "Cinematic read from Frame Gambit")
+eq(D.Allowed("loot"), true, "in Cinematic by default: the loot card")
+eq(D.Allowed("chat"), true, "in Cinematic by default: the chat card")
+D.SetChatCinematic(false)
+eq(D.OnChat("hi", "Thrall"), nil, "kept out of Cinematic: no chat line")
+eq(char.chatCinematic, false, "the Cinematic setting kept per character")
+D.SetLootCinematic(false)
+drops["11:1"] = { itemHyperlink = STAFF, startTime = 995, duration = 60, winner = Roll("Jaina", 0, 3), rollInfos = {} }
+eq(D.OnDrop(11, 1), nil, "kept out of Cinematic: no loot card")
+FrameGambitDB.profile = "Default"
+eq(D.Cinematic(), false, "Cinematic off")
+check(D.OnChat("hi", "Thrall") ~= nil, "Cinematic off: the line shows")
+local cc = frames.GamepadCompanionChatCard
+FrameGambitDB.profile = "Cinematic"
+cc.scripts.OnUpdate(cc, 0.016)
+eq(cc.alpha, 0, "Cinematic turned on: the card up goes out of sight")
+FrameGambitDB = nil
+D.SetLootCinematic(true); D.SetChatCinematic(true)
 
 io.write(("%d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

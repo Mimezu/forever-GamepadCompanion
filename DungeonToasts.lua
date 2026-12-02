@@ -10,7 +10,10 @@
 --
 -- The chat card: party and instance chat, a line each. A new line comes in at the foot and the
 -- card stays D.LINE_HOLD s more; each line fades out on its own after D.LINE_HOLD s. Above the
--- chat box. Pure: tests/DungeonToasts.lua
+-- chat box.
+--
+-- Frame Gambit's Cinematic: both opt in to stay (FrameGambitAPI.RegisterCinematicWindow); each
+-- can be kept out of it (D.SetLootCinematic, D.SetChatCinematic). Pure: tests/DungeonToasts.lua
 local _, ns = ...
 local Sh = ns.Shared
 local D = {}
@@ -40,6 +43,28 @@ function D.ChatOn() return Sh.CharDB().chatCard ~= false end
 function D.SetChatOn(on)
     Sh.CharDB().chatCard = on and true or false
     if not on and D.ClearChat then D.ClearChat() end
+end
+
+-- Frame Gambit's Cinematic is on (its profile is the Cinematic one; read only)
+function D.Cinematic()
+    local db = _G.FrameGambitDB
+    local c = type(db) == "table" and type(db.cinematic) == "table" and db.cinematic or nil
+    return c ~= nil and type(c.profileName) == "string" and db.profile == c.profileName
+end
+-- Shown in Cinematic (on unless turned off): the cards opt in to stay (FrameGambitAPI)
+function D.LootCinematic() return Sh.CharDB().lootCinematic ~= false end
+function D.SetLootCinematic(on) Sh.CharDB().lootCinematic = on and true or false end
+function D.ChatCinematic() return Sh.CharDB().chatCinematic ~= false end
+function D.SetChatCinematic(on) Sh.CharDB().chatCinematic = on and true or false end
+-- A card may show now: Cinematic off, or kept in it
+function D.Allowed(which)
+    if not D.Cinematic() then return true end
+    if which == "loot" then return D.LootCinematic() end
+    return D.ChatCinematic()
+end
+local function OptIn(f)
+    local api = _G.FrameGambitAPI
+    if api and type(api.RegisterCinematicWindow) == "function" then pcall(api.RegisterCinematicWindow, f) end
 end
 
 -- In a dungeon (a 5-man instance)
@@ -164,8 +189,10 @@ local function BuildLoot()
     local f = T.Slip("GamepadCompanionLootCard", LW, LH, LM)
     f:SetFrameStrata("MEDIUM")
     lootMotion = T.Motion(f, LootAnchor)
+    OptIn(f)
     f:SetScript("OnUpdate", function(_, elapsed)
         local phase = lootMotion.Step(elapsed)
+        if phase and not D.Allowed("loot") then f:SetAlpha(0) end
         -- (the next drop, once this one was read)
         if #queue > 0 and (not phase or (phase == "hold" and upAt and (Call(GetTime) or 0) - upAt >= D.LOOT_MIN)) then
             ShowLoot(table.remove(queue, 1))
@@ -245,7 +272,7 @@ function D.OnDrop(encounterID, listKey)
     end
     if not (rolling[key] or JustEnded(info)) then done[key] = true; return nil end
     done[key], rolling[key] = true, nil
-    if not (D.LootOn() and D.InDungeon()) then return nil end
+    if not (D.LootOn() and D.InDungeon() and D.Allowed("loot")) then return nil end
     return D.QueueLoot(w, Icon(Plain(info.itemHyperlink)))
 end
 
@@ -305,7 +332,10 @@ local function BuildChat()
     T.Kicker(f, CM, -17)
     chat = f
     chatMotion = T.Motion(f, ChatAnchor)
-    f:SetScript("OnUpdate", function(_, elapsed) D.ChatStep(elapsed) end)
+    f:SetScript("OnUpdate", function(_, elapsed)
+        if D.ChatStep(elapsed) and not D.Allowed("chat") then f:SetAlpha(0) end
+    end)
+    OptIn(f)
     return f
 end
 
@@ -408,7 +438,7 @@ D.CHAT_EVENTS = CHAT_EVENTS
 
 -- A chat event's text and sender
 function D.OnChat(text, sender, guid)
-    if not (D.ChatOn() and D.InDungeon()) then return nil end
+    if not (D.ChatOn() and D.InDungeon() and D.Allowed("chat")) then return nil end
     if text == nil or (not secret(text) and text == "") then return nil end
     local mine = Plain(guid) ~= nil and Plain(guid) == Plain(Call(UnitGUID, "player"))
     return D.AddLine(sender, text, mine)
