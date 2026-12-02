@@ -459,11 +459,9 @@ check(nx == at["Crossroads"] or nx == at["Splintertree Post"], "R2 again: the ne
 check(FL.Jump(rq, nx, "open") ~= nx, "and on, round")
 
 -- Settings ----------------------------------------------------------------------------------
-eq(FL.Wanted(true, true, true), true, "shown: on, gamepad UI, map open")
-eq(FL.Wanted(true, false, true), false, "not with mouse and keyboard")
-eq(FL.Wanted(true, nil, true), false, "gamepad UI unknown: not shown")
-eq(FL.Wanted(false, true, true), false, "off")
-eq(FL.Wanted(true, true, false), false, "map closed")
+eq(FL.Wanted(true, true), true, "shown: on, map open (gamepad mode or not)")
+eq(FL.Wanted(false, true), false, "off")
+eq(FL.Wanted(true, false), false, "map closed")
 eq(FL.Enabled(), true, "on by default")
 db.flightList = false
 eq(FL.Enabled(), false, "off")
@@ -497,6 +495,15 @@ local on = FL.Binds(true)
 eq(on.PADLTRIGGER, "CLICK GamepadCompanionFlightTurnIns:LeftButton", "L2: turn-ins")
 eq(on.PADRTRIGGER, "CLICK GamepadCompanionFlightQuests:LeftButton", "R2: quests to do")
 eq(next(FL.Binds(false)), nil, "off: none")
+eq(on.PADDUP, nil, "gamepad mode: the d-pad the panel's own, not bound")
+local pad = FL.Binds(true, true)
+eq(pad.PADDUP, "CLICK GamepadCompanionFlightPad:PADDUP", "without gamepad mode: the d-pad bound")
+eq(pad.PAD1, "CLICK GamepadCompanionFlightPad:PAD1", "and A")
+eq(pad.PADLTRIGGER, "CLICK GamepadCompanionFlightTurnIns:LeftButton", "and L2 as before")
+local n = 0
+for _ in pairs(pad) do n = n + 1 end
+eq(n, #FL.PAD_KEYS + 2, "the list's keys and the triggers, nothing else")
+eq(next(FL.Binds(false, true)), nil, "off: none, pad or not")
 eq(FL.TRIGGER_JUMPS.PADLTRIGGER, "ready", "L2 jumps to turn-ins")
 eq(FL.TRIGGER_JUMPS.PADRTRIGGER, "open", "R2 jumps to quests")
 
@@ -532,13 +539,16 @@ do
         return f
     end
     UIParent = Frame("UIParent")
-    InputUtil = { IsGamepadUIEnabled = function() return true end }
+    local gamepadUI = true
+    InputUtil = { IsGamepadUIEnabled = function() return gamepadUI end }
+    local registered = {}
+    FrameGambitAPI = { RegisterCinematicWindow = function(f) registered[f] = true; return true end }
     C_Timer = { After = function(_, fn) fn() end }
     InCombatLockdown = function() return combat end
     GetTime = function() return clock end
     GetMoney = function() return 1000 end
     hooksecurefunc = function() end
-    SetOverrideBindingClick = function(owner, _, key, name) overrides[key] = { owner = owner, action = "CLICK " .. name .. ":LeftButton" } end
+    SetOverrideBindingClick = function(owner, _, key, name, click) overrides[key] = { owner = owner, action = "CLICK " .. name .. ":" .. (click or "LeftButton") } end
     ClearOverrideBindings = function(owner) for k, v in pairs(overrides) do if v.owner == owner then overrides[k] = nil end end end
     RegisterStateDriver = function(f, st, cond) drivers[#drivers + 1] = { f = f, st = st, cond = cond } end
     TaxiFrame = Frame("TaxiFrame")
@@ -617,6 +627,37 @@ do
     clock = clock + 0.3
     W.Bind()
     eq(L2(), "CLICK GamepadCompanionFlightTurnIns:LeftButton", "after it: ours again")
+    eq(overrides.PADDUP, nil, "gamepad mode: the d-pad never bound")
+    check(registered[frames.GamepadCompanionFlightList], "kept in Frame Gambit's Cinematic")
+    -- Without gamepad mode: the list shows, and its pad keys are ours while it does
+    TaxiFrame.shown = false
+    W.Close()
+    clock = clock + 0.3
+    W.Bind()
+    gamepadUI = false
+    TaxiFrame.shown = true
+    W.Open()
+    check(frames.GamepadCompanionFlightList.shown, "without gamepad mode: the list shows")
+    clock = clock + 0.3
+    W.Bind()
+    eq(overrides.PADDUP and overrides.PADDUP.action, "CLICK GamepadCompanionFlightPad:PADDUP", "without gamepad mode: the d-pad ours")
+    eq(overrides.PAD2 and overrides.PAD2.action, "CLICK GamepadCompanionFlightPad:PAD2", "and B")
+    eq(L2(), "CLICK GamepadCompanionFlightTurnIns:LeftButton", "and L2")
+    -- a press: the bound button's click names the key, the list acts on it
+    local pressed
+    local was = W.ACTIONS.PAD4
+    W.ACTIONS.PAD4 = function() pressed = "Y" end
+    frames.GamepadCompanionFlightPad.scripts.OnClick(frames.GamepadCompanionFlightPad, "PAD4")
+    eq(pressed, "Y", "a bound press: the list's own action")
+    W.ACTIONS.PAD4 = was
+    -- a key held while it would change: waits till it's up
+    TaxiFrame.shown = false
+    W.Close()
+    eq(overrides.PADDUP and overrides.PADDUP.action, "CLICK GamepadCompanionFlightPad:PADDUP", "just closed: not mid-press")
+    clock = clock + 0.3
+    W.Bind()
+    eq(overrides.PADDUP, nil, "closed: the d-pad back to the bars")
+    gamepadUI = true
 end
 
 io.write(("FlightList: %d checks, %d failures\n"):format(checks, failures))

@@ -3,10 +3,13 @@
 -- The map stays Blizzard's (TaxiFrame); it only reflects the chosen row: a
 -- gold ring on that place, the route there drawn stop by stop.
 --
--- The pad: the panel takes the d-pad, L1 / R1, A, B and Y as pad buttons, one
--- press at a time, on its own frame (each handled press stops there, every
--- other one passes on), out of combat only, as the Companion window does
--- (Focus.lua). No binding of anyone's is changed.
+-- The pad: in gamepad mode the panel takes the d-pad, L1 / R1, A, B and Y as pad
+-- buttons, one press at a time, on its own frame (each handled press stops there,
+-- every other one passes on), out of combat only, as the Companion window does
+-- (Focus.lua). Without gamepad mode (the pad bars, PadBars.lua) the same keys are
+-- priority bindings of ours to one button while the list shows, as the mailbox's
+-- Open All (MailOpenAll.lua); given back when it closes or a fight starts.
+-- Frame Gambit's Cinematic keeps it (FrameGambitAPI.RegisterCinematicWindow).
 --
 -- Taint: nothing of ours is written into Blizzard's frames or tables. The map
 -- is read (its node buttons' places), never drawn on: the ring and the route
@@ -234,10 +237,14 @@ end
 -- L2 / R2 while the list shows: override bindings to our own buttons (as Fishing.lua's pole)
 FL.TRIGGER_BUTTONS = { PADLTRIGGER = "GamepadCompanionFlightTurnIns", PADRTRIGGER = "GamepadCompanionFlightQuests" }
 FL.TRIGGER_JUMPS = { PADLTRIGGER = "ready", PADRTRIGGER = "open" }   -- L2: turn-ins, R2: quests to do
--- key -> the binding's action, while on; nothing while off
-function FL.Binds(on)
+-- Without gamepad mode: the list's pad keys, each a click of FL.PAD_BUTTON named for its key
+FL.PAD_BUTTON = "GamepadCompanionFlightPad"
+FL.PAD_KEYS = { "PADDUP", "PADDDOWN", "PADDLEFT", "PADDRIGHT", "PADLSHOULDER", "PADRSHOULDER", "PAD1", "PAD2", "PAD3", "PAD4" }
+-- key -> the binding's action, while on; nothing while off. pad: the pad keys too (no gamepad mode)
+function FL.Binds(on, pad)
     local t = {}
     if on then for key, name in pairs(FL.TRIGGER_BUTTONS) do t[key] = "CLICK " .. name .. ":LeftButton" end end
+    if on and pad then for _, key in ipairs(FL.PAD_KEYS) do t[key] = "CLICK " .. FL.PAD_BUTTON .. ":" .. key end end
     return t
 end
 
@@ -484,12 +491,12 @@ end
 -- Settings (per character, as the bag grid) ----------------------------------
 function FL.Enabled() return Sh.CharDB().flightList ~= false end
 
--- Shown: on, in the gamepad UI only, while the flight map is open
 -- The quest note: on by default (Setup: Quest note)
 function FL.NoteOn() return Sh.CharDB().flightNote ~= false end
 
-function FL.Wanted(enabled, gamepadUI, mapShown)
-    return enabled and gamepadUI == true and mapShown and true or false
+-- Shown: on, while the flight map is open (gamepad mode or not)
+function FL.Wanted(enabled, mapShown)
+    return enabled and mapShown and true or false
 end
 -- "zones" (default) or "near"; (an older "name": near)
 function FL.View()
@@ -563,6 +570,12 @@ do
     panel = ok and made or CreateFrame("Frame", "GamepadCompanionFlightList", UIParent)
 end
 panel:Hide()
+-- (Frame Gambit's Cinematic: kept. Made on UIParent before the map takes it, Cinematic darkened
+-- it there and it stayed dark under the map)
+do
+    local api = _G.FrameGambitAPI
+    if api and type(api.RegisterCinematicWindow) == "function" then pcall(api.RegisterCinematicWindow, panel) end
+end
 panel:SetSize(WIDTH, 608)
 panel:EnableMouse(true)
 if panel.TitleText then panel.TitleText:SetText("Fly to") end
@@ -1189,7 +1202,14 @@ local binds = CreateFrame("Frame", "GamepadCompanionFlightBinds", UIParent, "Sec
 binds:SetAttribute("_onstate-fight", [[ if newstate == "on" then self:ClearBindings() end self:CallMethod("Fight", newstate) ]])
 local bound, bindsOn, bindsPending = {}, false, false
 local function Wipe(t) for k in pairs(t) do t[k] = nil end end
-local function TriggerHeld() local lt, rt = Sh.Held(); return lt or rt end
+-- (never mid-press: the triggers, and the pad keys the list may take, all up)
+local function TriggerHeld()
+    local lt, rt = Sh.Held()
+    if lt or rt then return true end
+    local buttons = Sh.PadButtons()
+    for _, key in ipairs(FL.PAD_KEYS) do if Sh.PadDown(buttons, key) then return true end end
+    return false
+end
 local settle = Sh.Settler(TriggerHeld, function() return FL.GRACE end, Now)
 local bindWaiter = CreateFrame("Frame")
 bindWaiter:Hide()
@@ -1198,15 +1218,20 @@ bindWaiter:Hide()
 function FL.Bind()
     if InCombat() then bindsPending = true; return false end
     bindsPending = false
-    local want = panel:IsShown() and true or false
+    -- (false: none; "triggers": L2 / R2; "pad": the pad keys too, without gamepad mode)
+    local want = panel:IsShown() and (GamepadUI() and "triggers" or "pad") or false
     if want == bindsOn then bindWaiter:Hide(); return true end
     if not settle.Settled() then bindWaiter:Show(); return false end
     settle.Reset()
     bindWaiter:Hide()
     ClearOverrideBindings(binds)
     Wipe(bound)
-    for key, action in pairs(FL.Binds(want)) do
-        SetOverrideBindingClick(binds, true, key, FL.TRIGGER_BUTTONS[key], "LeftButton")
+    for key, action in pairs(FL.Binds(want ~= false, want == "pad")) do
+        if FL.TRIGGER_BUTTONS[key] then
+            SetOverrideBindingClick(binds, true, key, FL.TRIGGER_BUTTONS[key], "LeftButton")
+        else
+            SetOverrideBindingClick(binds, true, key, FL.PAD_BUTTON, key)
+        end
         bound[key] = action
     end
     bindsOn = want
@@ -1240,18 +1265,35 @@ local function Take(on)
     Call(panel.EnableGamePadButton, panel, on)
 end
 
-panel:SetScript("OnGamePadButtonDown", function(self, button)
-    if InCombat() then return end
+-- A press of one of the list's keys: its action; held up / down: on after a breath,
+-- stopping at the ends (no wrap)
+local function Press(button)
     local act = ACTIONS[button]
-    if not act then return end
+    if not act then return false end
+    act()
+    if REPEAT[button] then hold.key, hold.wait = button, 0.38 else hold.key = nil end
+    return true
+end
+FL.Press = Press
+
+panel:SetScript("OnGamePadButtonDown", function(self, button)
+    if InCombat() or not ACTIONS[button] then return end
+    -- (bound without gamepad mode: the binding's click has it)
+    if bindsOn == "pad" then return end
     -- (this press stops here; from the next frame on, presses pass again)
     Call(self.SetPropagateKeyboardInput, self, false)
     if C_Timer and C_Timer.After then
         C_Timer.After(0, function() if not InCombat() then Call(self.SetPropagateKeyboardInput, self, true) end end)
     end
-    act()
-    -- held up / down: on after a breath, stopping at the ends (no wrap)
-    if REPEAT[button] then hold.key, hold.wait = button, 0.38 else hold.key = nil end
+    Press(button)
+end)
+
+-- Without gamepad mode: the bound keys' button (its click names the key)
+local padButton = CreateFrame("Button", FL.PAD_BUTTON, UIParent)
+padButton:RegisterForClicks("AnyDown")
+padButton:SetScript("OnClick", function(_, key)
+    if InCombat() or not panel:IsShown() then return end
+    Press(key)
 end)
 
 panel:SetScript("OnUpdate", function(_, elapsed)
@@ -1458,7 +1500,7 @@ end
 
 function FL.Open()
     local taxi = _G.TaxiFrame
-    if not FL.Wanted(FL.Enabled(), GamepadUI(), taxi and taxi:IsShown()) then return FL.Close() end
+    if not FL.Wanted(FL.Enabled(), taxi and taxi:IsShown()) then return FL.Close() end
     Layout(taxi)
     state.here, state.nodes = FL.Read(Api())
     state.view = FL.View()

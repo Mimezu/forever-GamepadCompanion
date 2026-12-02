@@ -1,7 +1,9 @@
 # Flight list
 
-At a flight master, in the gamepad UI only, a list beside the game's flight map: every place you can
-fly to from here, chosen with the pad. The map stays the game's; it only reflects the row you are on.
+At a flight master, a list beside the game's flight map: every place you can fly to from here,
+chosen with the pad. The map stays the game's; it only reflects the row you are on. In gamepad mode
+the panel takes the pad's buttons itself; without it (the pad bars) the same keys are bound to the
+list while it shows. Frame Gambit's Cinematic keeps it.
 
 ## Zones (the default view)
 
