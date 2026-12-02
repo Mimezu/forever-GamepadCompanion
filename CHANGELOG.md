@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.93.3 (2026-12-02)
+
+- Loot rolls: the card now also reads the loot chat (the game's own Need Roll / Greed Roll and won lines), so it shows when a roll ends whichever way the game tells it. The loot history read no longer needs to see a drop rolling first (it waits 8 s after a loading screen instead, so old drops still aren't replayed). One card a drop
+- Loot rolls: the quality's ink and Lowest read Forever's item links (they name their colour, |cnIQ3:); names lose their realm ("Dahlia Noir" is Dahlia)
+- `/gpc cards loot`: the last loot rolls seen and what the card did (kept in GamepadCompanionTraceDB.loot)
+
 ## 0.93.2 (2026-12-01)
 
 - Cards › Preview: the samples now show over the settings window. They were drawn under it (it sits on a higher layer in the screen's middle), so Preview and Size / Paper on them looked like nothing happened. They go back to their own layer when Preview stops

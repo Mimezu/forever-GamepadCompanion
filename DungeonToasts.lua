@@ -140,6 +140,9 @@ function D.KindLabel(kind) return KIND_LABEL[kind] end
 local QUALITY_HEX = { ["9d9d9d"] = 0, ["ffffff"] = 1, ["1eff00"] = 2, ["0070dd"] = 3, ["a335ee"] = 4, ["ff8000"] = 5 }
 function D.LinkQuality(link)
     if type(link) ~= "string" then return nil end
+    -- (Forever's links name the quality's colour: |cnIQ3:)
+    local iq = tonumber(link:match("|cnIQ(%d+):"))
+    if iq then return iq end
     local hex = link:match("|c%x%x(%x%x%x%x%x%x)")
     return hex and QUALITY_HEX[hex:lower()] or nil
 end
@@ -151,11 +154,12 @@ function D.LinkID(link)
     return type(link) == "string" and tonumber(link:match("item:(%d+)")) or nil
 end
 
--- A name without its realm
+-- A name without its realm ("Thrall-Nordrassil"; Forever's roll lines: "Dahlia Noir". A
+-- character's name has no space)
 function D.Short(name)
     name = Plain(name)
     if type(name) ~= "string" then return nil end
-    return (name:gsub("%-.*$", ""))
+    return (name:gsub("[%s%-].*$", ""))
 end
 
 -- The card's words for a drop (GetSortedInfoForDrop's): { kicker, title, line1, line2, q, kind }
@@ -193,7 +197,7 @@ function D.LootWords(info)
     for i, o in ipairs(others) do parts[i] = o.name .. NBSP .. o.roll end
     if #parts > 0 then
         w.line2 = table.concat(parts, NBSP .. DOT .. " ")
-    elseif label then
+    elseif label and not info.noList then
         w.line2 = "Only " .. label .. " roll"
     else
         w.line2 = ""
@@ -294,6 +298,27 @@ end
 local rolling, done = {}, {}
 function D.ForgetLoot() rolling, done = {}, {}; for i = #queue, 1, -1 do queue[i] = nil end end
 
+-- The roll trace: GamepadCompanionTraceDB.loot, the last 60 lines (each roll event and what
+-- the card did). /gpc cards loot prints it
+function D.Trace(line)
+    if type(GamepadCompanionTraceDB) ~= "table" then GamepadCompanionTraceDB = {} end
+    local t = GamepadCompanionTraceDB
+    t.loot = type(t.loot) == "table" and t.loot or {}
+    t.loot[#t.loot + 1] = ("%s %s"):format(Call(date, "%H:%M:%S") or "", tostring(line))
+    while #t.loot > 60 do table.remove(t.loot, 1) end
+end
+function D.TraceLines()
+    local t = type(GamepadCompanionTraceDB) == "table" and GamepadCompanionTraceDB.loot
+    return type(t) == "table" and t or {}
+end
+
+-- Settled: D.SETTLE s after login or a loading screen (the history's replays come before)
+D.SETTLE = 8
+D.SAME = 30   -- s: a drop offered by both the history and the chat is shown once
+local enteredAt = -math.huge
+function D.Entered(at) enteredAt = at or (Call(GetTime) or 0) end
+local function Settled() return (Call(GetTime) or 0) - enteredAt >= D.SETTLE end
+
 -- Ended just now (its time not long past): a /reload's replay is not
 local function JustEnded(info)
     local H = C_LootHistory
@@ -313,17 +338,202 @@ function D.OnDrop(encounterID, listKey)
     if type(info) ~= "table" then return nil end
     local key = tostring(encounterID) .. ":" .. tostring(listKey) .. ":" .. tostring(Plain(info.startTime))
     if done[key] then return nil end
+    local link = Plain(info.itemHyperlink)
     local w = D.LootWords(info)
     if not w then
-        if Plain(info.allPassed) ~= true then rolling[key] = true end
+        if Plain(info.allPassed) ~= true and not rolling[key] then
+            rolling[key] = true
+            D.Trace(("drop %s: rolling %s"):format(key, tostring(D.LinkName(link))))
+        end
         return nil
     end
-    if not (rolling[key] or JustEnded(info)) then done[key] = true; return nil end
+    -- (a drop that ended before this session, sent again at login or a /reload: not shown)
+    if not (rolling[key] or JustEnded(info) or Settled()) then
+        done[key] = true
+        D.Trace(("drop %s: old, not shown"):format(key))
+        return nil
+    end
     done[key], rolling[key] = true, nil
-    if not (D.LootOn() and D.InDungeon() and D.Allowed("loot")) then return nil end
-    if D.LootWhose() == "mine" and not w.mine then return nil end
-    if w.q and w.q < D.LootQuality() then return nil end
-    return D.QueueLoot(w, Icon(Plain(info.itemHyperlink)))
+    D.Trace(("drop %s: %s won %s (%s %s)"):format(key, tostring(w.line1), tostring(w.title), tostring(w.kind),
+        tostring(Plain(info.winner) and Plain(info.winner.roll))))
+    return D.Offer(w, link, "history")
+end
+
+-- A won drop's words, from the loot history or the chat: shown once per item and winner, if
+-- the card is on, here, and the drop passes the Cards tab's choices
+local offered = {}
+function D.Offer(w, link, from)
+    local now = Call(GetTime) or 0
+    local id = D.LinkID(link) or w.title
+    local who = w.mine and "@me" or w.line1
+    -- (one card a drop: the other source, or the same winner again, within D.SAME s is the same
+    -- drop; the same source with another winner is a second one of that item)
+    local last = offered[id]
+    if last and now - last.at < D.SAME and (last.from ~= from or last.who == who) then
+        D.Trace(("%s: %s already shown"):format(from, tostring(w.title)))
+        return nil
+    end
+    local why = not D.LootOn() and "off" or not D.InDungeon() and "not in a dungeon" or not D.Allowed("loot") and "Cinematic"
+        or (D.LootWhose() == "mine" and not w.mine) and "not mine" or (w.q and w.q < D.LootQuality()) and "below quality"
+    if why then D.Trace(("%s: %s, not shown"):format(from, why)); return nil end
+    offered[id] = { at = now, from = from, who = who }
+    D.Trace(("%s: shown %s"):format(from, tostring(w.title)))
+    return D.QueueLoot(w, Icon(link))
+end
+
+---------------------------------------------------------------------------
+-- The loot chat (CHAT_MSG_LOOT): the same rolls in the game's own words, read with its own
+-- strings (LOOT_ROLL_ROLLED_NEED "Need Roll - %d for %s by %s", LOOT_ROLL_WON_NO_SPAM_NEED
+-- "%1$s won: %3$s (Need - %2$d)", LOOT_ROLL_YOU_WON ...). Each roll line is kept by item; a
+-- won line makes the card. Pure: D.ChatPattern, D.ChatMatch, D.OnLootChat
+---------------------------------------------------------------------------
+-- A format string as a pattern: captures in order, and the argument each one is
+function D.ChatPattern(fmt)
+    if type(fmt) ~= "string" or fmt == "" then return nil end
+    -- (the line's loot history link before the words: not in the chat's text we read)
+    fmt = fmt:gsub("|HlootHistory:[^|]*|h.-|h:?%s*", "")
+    local out, order, i, n = {}, {}, 1, 0
+    while i <= #fmt do
+        local c = fmt:sub(i, i)
+        if c == "%" then
+            local pos, conv = fmt:match("^%%(%d)%$([sd])", i)
+            local skip = 4
+            if not conv then conv = fmt:match("^%%([sd])", i); skip = 2 end
+            if conv then
+                n = n + 1
+                order[#order + 1] = tonumber(pos) or n
+                out[#out + 1] = conv == "d" and "(%d+)" or "(.-)"
+                i = i + skip
+            else
+                out[#out + 1] = "%%"
+                i = i + (fmt:sub(i + 1, i + 1) == "%" and 2 or 1)
+            end
+        elseif c:find("[%(%)%.%+%-%*%?%[%]%^%$]") then
+            out[#out + 1] = "%" .. c
+            i = i + 1
+        else
+            out[#out + 1] = c
+            i = i + 1
+        end
+    end
+    return { pattern = "^" .. table.concat(out) .. "$", order = order }
+end
+
+-- A line's words as the format's arguments (by their place in it), or nil
+local function Clean(text)
+    return (text:gsub("|Hplayer:[^|]*|h%[?([^%]|]*)%]?|h", "%1"))
+end
+function D.ChatMatch(p, text)
+    if not p or type(text) ~= "string" then return nil end
+    text = text:gsub("|HlootHistory:[^|]*|h.-|h:?%s*", "")
+    local caps = { text:match(p.pattern) }
+    if #caps == 0 then caps = { Clean(text):match(p.pattern) } end
+    if #caps == 0 then return nil end
+    local args = {}
+    for k, at in ipairs(p.order) do
+        local v = caps[k]
+        if type(v) == "string" and not v:find("|Hitem:", 1, true) then
+            v = Clean(v):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[^:]*:", ""):gsub("|r", "")
+        end
+        args[at] = v
+    end
+    return args
+end
+
+-- The arguments' item link, number and name, whatever their order
+local function Parts(args)
+    local link, n, name
+    for _, v in pairs(args or {}) do
+        if type(v) == "string" then
+            if v:find("|Hitem:", 1, true) then link = link or v
+            elseif not n and v:match("^%d+$") then n = tonumber(v)
+            elseif v ~= "" then name = name or v end
+        end
+    end
+    return link, n, name
+end
+
+-- The game's strings, read once: { global, what, kind }. rolled: one roll; won (its kind and
+-- number in it, or not); youWon the same for the player
+local CHAT_STRINGS = {
+    { "LOOT_ROLL_ROLLED_NEED", "rolled", "need" }, { "LOOT_ROLL_ROLLED_GREED", "rolled", "greed" },
+    { "LOOT_ROLL_ROLLED_TRANSMOG", "rolled", "transmog" },
+    { "LOOT_ROLL_YOU_WON_NO_SPAM_NEED", "youWon", "need" }, { "LOOT_ROLL_YOU_WON_NO_SPAM_NEED_OFF_SPEC", "youWon", "need" },
+    { "LOOT_ROLL_YOU_WON_NO_SPAM_GREED", "youWon", "greed" }, { "LOOT_ROLL_YOU_WON_NO_SPAM_TRANSMOG", "youWon", "transmog" },
+    { "LOOT_ROLL_WON_NO_SPAM_NEED", "won", "need" }, { "LOOT_ROLL_WON_NO_SPAM_NEED_OFF_SPEC", "won", "need" },
+    { "LOOT_ROLL_WON_NO_SPAM_GREED", "won", "greed" }, { "LOOT_ROLL_WON_NO_SPAM_TRANSMOGRIFICATION", "won", "transmog" },
+    { "LOOT_ROLL_YOU_WON", "youWon" }, { "LOOT_ROLL_WON", "won" },
+}
+local chatPatterns
+function D.ChatPatterns(reset)
+    if chatPatterns and not reset then return chatPatterns end
+    chatPatterns = {}
+    for _, s in ipairs(CHAT_STRINGS) do
+        local p = D.ChatPattern(_G[s[1]])
+        if p then chatPatterns[#chatPatterns + 1] = { name = s[1], what = s[2], kind = s[3], p = p } end
+    end
+    return chatPatterns
+end
+
+-- Whether a name in a roll line is the player's (Forever may add a surname)
+local function IsMe(name)
+    local me = Plain(Call(UnitName, "player"))
+    if type(me) ~= "string" or type(name) ~= "string" then return false end
+    return name == me or name:sub(1, #me + 1) == me .. " " or name:sub(1, #me + 1) == me .. "-"
+end
+D.IsMe = IsMe
+
+local STATE_OF = { need = 0, greed = 3, transmog = 2 }
+local heard = {}   -- item id -> { at, link, rolls = { name -> { name, kind, n, me } } }
+D.heard = heard
+
+-- A loot chat line: a roll kept, or a won drop made into the card's words (and offered)
+function D.OnLootChat(text)
+    if secret(text) then D.Trace("chat: a secret loot line"); return nil end
+    if type(text) ~= "string" then return nil end
+    local now = Call(GetTime) or 0
+    for _, c in ipairs(D.ChatPatterns()) do
+        local args = D.ChatMatch(c.p, text)
+        if args then
+            local link, n, name = Parts(args)
+            local id = D.LinkID(link)
+            if not id then return nil end
+            local item = heard[id]
+            if not item or now - item.at > 300 then item = { rolls = {} }; heard[id] = item end
+            item.at, item.link = now, link
+            if c.what == "rolled" then
+                if name and n then
+                    item.rolls[name] = { name = name, kind = c.kind, n = n, me = IsMe(name) }
+                    D.Trace(("chat: %s %s %d for %s"):format(tostring(name), c.kind, n, tostring(D.LinkName(link))))
+                end
+                return nil
+            end
+            -- won: the winner's kind and number from the line, else from the roll heard
+            local me = c.what == "youWon" or IsMe(name)
+            local theirs
+            for _, r in pairs(item.rolls) do if (me and r.me) or (not me and r.name == name) then theirs = r end end
+            local kind = c.kind or (theirs and theirs.kind)
+            n = n or (theirs and theirs.n)
+            local winner = { playerName = me and (Plain(Call(UnitName, "player")) or name) or name, state = STATE_OF[kind],
+                roll = n, isSelf = me, isWinner = true }
+            local infos, count = { winner }, 0
+            for _, r in pairs(item.rolls) do
+                count = count + 1
+                if r ~= theirs then
+                    infos[#infos + 1] = { playerName = r.name, isSelf = r.me, state = STATE_OF[r.kind], roll = r.n }
+                end
+            end
+            heard[id] = nil
+            D.Trace(("chat: %s won %s (%s %s; %d rolls heard)"):format(me and "you" or tostring(name),
+                tostring(D.LinkName(link)), tostring(kind), tostring(n), count))
+            local w = D.LootWords({ itemHyperlink = link, winner = winner, rollInfos = infos, noList = count == 0 })
+            if not w then return nil end
+            return D.Offer(w, link, "chat")
+        end
+    end
+    -- (a roll's line the strings didn't read: kept whole, for the next run's proof)
+    if text:find("|HlootHistory:", 1, true) then D.Trace("chat: unread " .. text:gsub("|", "!"):sub(1, 160)) end
+    return nil
 end
 
 ---------------------------------------------------------------------------
@@ -515,15 +725,25 @@ end
 ---------------------------------------------------------------------------
 local events = CreateFrame("Frame")
 for ev in pairs(CHAT_EVENTS) do pcall(events.RegisterEvent, events, ev) end
-for _, ev in ipairs({ "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_CLEAR_HISTORY", "PLAYER_ENTERING_WORLD" }) do
+D.Entered()
+for _, ev in ipairs({ "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_CLEAR_HISTORY", "PLAYER_ENTERING_WORLD", "CHAT_MSG_LOOT",
+    "START_LOOT_ROLL", "LOOT_ROLLS_COMPLETE" }) do
     pcall(events.RegisterEvent, events, ev)
 end
 events:SetScript("OnEvent", function(_, event, ...)
     if event == "LOOT_HISTORY_UPDATE_DROP" then
         D.OnDrop(...)
+    elseif event == "CHAT_MSG_LOOT" then
+        D.OnLootChat((...))
+    elseif event == "START_LOOT_ROLL" or event == "LOOT_ROLLS_COMPLETE" then
+        -- (traced only: what the game sends, for the next run's proof)
+        local rollID = ...
+        local link = type(GetLootRollItemLink) == "function" and Plain(Call(GetLootRollItemLink, rollID)) or nil
+        D.Trace(("%s %s %s"):format(event, tostring(Plain(rollID)), tostring(D.LinkName(link))))
     elseif event == "LOOT_HISTORY_CLEAR_HISTORY" then
         D.ForgetLoot()
     elseif event == "PLAYER_ENTERING_WORLD" then
+        D.Entered()
         -- (out of the dungeon, the chat card kept to dungeons: it goes at once)
         if not D.ChatHere() then D.ClearChat() end
     else

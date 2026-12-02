@@ -746,6 +746,7 @@ local commandHelp = {
     "/gpc hush  on | off | resting",
     "/gpc gestures | setup | cards  their tab",
     "/gpc cards why  the cards' look, each card now",
+    "/gpc cards loot  the last loot rolls seen",
     "/gpc lab  tuning and probes",
     "/gpc debug  why it vibrates",
     "/gpc perf  Moments timing",
@@ -819,6 +820,12 @@ SlashCmdList.GAMEPADCOMPANION = function(message)
     end
     if command == "cards" and rest:lower() == "why" and ns.FishingToast and ns.FishingToast.Why then
         for _, line in ipairs(ns.FishingToast.Why()) do Say(line) end
+        return
+    end
+    if command == "cards" and rest:lower() == "loot" and ns.DungeonToasts then
+        local lines = ns.DungeonToasts.TraceLines()
+        if #lines == 0 then Say("loot: no roll seen yet") end
+        for i = math.max(1, #lines - 19), #lines do Say(lines[i]) end
         return
     end
     if (command == "gestures" or command == "setup" or command == "cards" or command == "lab") and API.OpenPage then

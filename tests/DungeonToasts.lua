@@ -367,5 +367,73 @@ eq(D.OnChat("again", "Thrall"), nil, "back to dungeons: no line outside")
 inside, kind = true, "party"
 char.cards = nil
 
+---------------------------------------------------------------------------
+-- The loot chat: the game's own roll lines (retail enUS strings, the loot history link first)
+---------------------------------------------------------------------------
+LOOT_ROLL_ROLLED_NEED = "|HlootHistory:%d|h[Loot]|h: Need Roll - %d for %s by %s"
+LOOT_ROLL_ROLLED_GREED = "|HlootHistory:%d|h[Loot]|h: Greed Roll - %d for %s by %s"
+LOOT_ROLL_WON = "|HlootHistory:%d|h[Loot]|h: %s won: %s"
+LOOT_ROLL_YOU_WON = "|HlootHistory:%d|h[Loot]|h: You won: %s"
+LOOT_ROLL_WON_NO_SPAM_NEED = "|HlootHistory:%1$d|h[Loot]|h: %2$s won: %4$s |cff818181(Need - %3$d)|r"
+LOOT_ROLL_YOU_WON_NO_SPAM_GREED = "|HlootHistory:%1$d|h[Loot]|h: You won: %3$s |cff818181(Greed - %2$d)|r"
+UnitName = function() return "Alberich" end
+D.ChatPatterns(true)
+clock = clock + D.SAME + 1   -- (past the history cards above: the same items)
+D.ClearChat(true)
+local FV = "|cnIQ3:|Hitem:9403::::::::45:1486::1::1:28:5253:::::|h[Battered Viking Shield]|h|r"
+eq(D.LinkQuality(FV), 3, "Forever's links: the quality from |cnIQ3:")
+eq(D.Short("Dahlia Noir"), "Dahlia", "Forever's roll names: the first word")
+check(D.IsMe("Alberich Noir") and D.IsMe("Alberich") and not D.IsMe("Alberic"), "the player's name, with or without its realm")
+local H = "|HlootHistory:12|h[Loot]|h: "
+local before = #D.queue
+eq(D.OnLootChat(H .. "Need Roll - 64 for " .. FV .. " by Jaina Noir"), nil, "a roll line: kept, no card")
+D.OnLootChat(H .. "Need Roll - 87 for " .. FV .. " by Thrall Rotmoor")
+D.OnLootChat(H .. "Greed Roll - 90 for " .. FV .. " by Varian Noir")
+D.OnLootChat(H .. "Need Roll - 12 for " .. FV .. " by Alberich Noir")
+local cw = D.OnLootChat(H .. "Thrall Rotmoor won: " .. FV .. " |cff818181(Need - 87)|r")
+check(cw ~= nil, "a won line: the card")
+eq(cw and cw.kicker, "NEED  " .. DOT .. "  87", "chat: the roll in the kicker")
+eq(cw and cw.line1, "Thrall wins", "chat: who, without the realm")
+eq(cw and cw.q, 3, "chat: the quality")
+eq(cw and cw.line2, "Jaina" .. NB .. "64" .. NB .. DOT .. " You" .. NB .. "12", "chat: the other need rolls, the player's as You")
+-- The loot history's word on the same drop after it: one card
+local histWinner = Roll("Thrall", 0, 87, { isWinner = true })
+drops["20:1"] = { itemHyperlink = FV, startTime = 995, duration = 60, winner = histWinner, rollInfos = { histWinner } }
+eq(D.OnDrop(20, 1), nil, "the history after the chat: shown once")
+-- The player's win, kind and number in the line, no roll lines heard
+local yw = D.OnLootChat(H .. "You won: " .. STAFF .. " |cff818181(Greed - 41)|r")
+eq(yw and yw.line1, "You win", "you won: the player")
+eq(yw and yw.kicker, "GREED  " .. DOT .. "  41", "you won: its kind and number")
+eq(yw and yw.line2, "", "no roll lines heard: no others line")
+-- The plain won line: the kind and number from the winner's roll heard
+D.OnLootChat(H .. "Greed Roll - 55 for " .. BLUE .. " by Anduin Noir")
+D.OnLootChat(H .. "Greed Roll - 20 for " .. BLUE .. " by Jaina Noir")
+local pw = D.OnLootChat(H .. "Anduin Noir won: " .. BLUE)
+eq(pw and pw.kicker, "GREED  " .. DOT .. "  55", "a plain won line: the kind and number heard")
+eq(pw and pw.line2, "Jaina" .. NB .. "20", "a plain won line: the other greed rolls")
+-- Outside a dungeon: traced, not shown
+inside = false
+D.OnLootChat(H .. "Need Roll - 5 for " .. STAFF .. " by Jaina Noir")
+eq(D.OnLootChat(H .. "Jaina Noir won: " .. STAFF .. " |cff818181(Need - 5)|r"), nil, "chat: outside a dungeon, no card")
+inside = true
+-- Not a roll line: nothing
+eq(D.OnLootChat("You receive loot: " .. STAFF .. "."), nil, "a loot line: nothing")
+D.OnLootChat(H .. "Something new about " .. STAFF)
+check(D.TraceLines()[#D.TraceLines()]:find("chat: unread !HlootHistory", 1, true) ~= nil, "trace: a roll line not read, kept whole")
+-- The trace: each roll and what the card did
+local tr = table.concat(D.TraceLines(), string.char(10))
+check(tr:find("chat: Jaina Noir need 64", 1, true) ~= nil, "trace: a roll heard")
+check(tr:find("chat: shown Battered Viking Shield", 1, true) ~= nil, "trace: a card shown")
+check(tr:find("history: Battered Viking Shield already shown", 1, true) ~= nil, "trace: the second word on it")
+check(tr:find("chat: not in a dungeon, not shown", 1, true) ~= nil, "trace: why not shown")
+check(#D.TraceLines() <= 60, "trace: 60 lines at most")
+-- A drop from before the session (the history's replay at login), settled or not
+D.Entered(clock)
+drops["21:1"] = { itemHyperlink = STAFF, startTime = 100, duration = 60, winner = Roll("Varian", 3, 7), rollInfos = {} }
+eq(D.OnDrop(21, 1), nil, "just after a loading screen: an old drop not shown")
+clock = clock + D.SETTLE + 1
+drops["21:2"] = { itemHyperlink = "|cff0070dd|Hitem:7000::::|h[Gnarled Staff]|h|r", startTime = 100, duration = 60, winner = Roll("Garrosh", 3, 8), rollInfos = {} }
+check(D.OnDrop(21, 2) ~= nil, "settled: a won drop shown, seen rolling or not")
+
 io.write(("%d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end
