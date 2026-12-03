@@ -226,7 +226,8 @@ do
     TaxiRequestEarlyLanding = function() landed = landed + 1 end
     SetOverrideBindingClick = function(_, _, key, name) overrides[key] = name end
     ClearOverrideBindings = function() for k in pairs(overrides) do overrides[k] = nil end end
-    RegisterStateDriver = function() end
+    local driven
+    RegisterStateDriver = function(f) driven = f end
     local names = { A, B, X }
     NumTaxiNodes = function() return 3 end
     TaxiNodeName = function(i) return names[i] end
@@ -236,8 +237,9 @@ do
     GamepadCompanionHapticsDB = { flights = { times = { [C.Key(A, B)] = 60, [C.Key(B, X)] = 40 } } }
     local wdb = {}
     local padB = false
+    local claimed
     local ns2 = { Shared = { CharDB = function() return wdb end, PadButtons = function() return {} end,
-        PadDown = function() return padB end, Settler = realSettler, Claim = function() end },
+        PadDown = function() return padB end, Settler = realSettler, Claim = function(_, fn) claimed = fn end },
         FlightList = { SplitName = function(n) return n:match("^(.-),%s*(.+)$") end, ZoneName = function(z) return z end,
             SameContinent = function() return true end },
         FishingToast = { Paper = function() end, Kicker = function() end, SetKicker = function() end,
@@ -251,6 +253,32 @@ do
     W.Tick(0.25)
     eq(wdb.flightNow and wdb.flightNow.to, X, "in the air: the flight kept (for a /reload)")
     eq(overrides.PAD2, "GamepadCompanionFlightLand", "B: land at the next stop")
+    -- a fight: the driver clears B; its [combat] a moment ahead of the lockdown: B not bound again
+    -- till the driver says the fight is over
+    ClearOverrideBindings()
+    driven.Fight(driven, "on")
+    W.Tick(0.25)
+    eq(overrides.PAD2, nil, "the driver's fight, no lockdown yet: B stays the bars'")
+    driven.Fight(driven, "off")
+    W.Tick(0.25)
+    eq(overrides.PAD2, "GamepadCompanionFlightLand", "after it: B ours again")
+    -- Blizzard's sets take B: ours written again, not taken for none
+    overrides.PAD2 = "UIParent"
+    claimed()
+    eq(overrides.PAD2, "GamepadCompanionFlightLand", "claimed: B ours again")
+    -- B read as held for good (a stale pad) as the flight ends: given back after C.CLEAR_CAP
+    do
+        local wasTaxi, wasClock = onTaxi, clock
+        padB, onTaxi = true, false
+        W.Bind()
+        eq(overrides.PAD2, "GamepadCompanionFlightLand", "off the taxi, B held: waits")
+        clock = clock + 2.1
+        W.Bind()
+        eq(overrides.PAD2, nil, "held past the cap: B given back")
+        padB, onTaxi, clock = false, wasTaxi, wasClock
+        W.Bind()
+        eq(overrides.PAD2, "GamepadCompanionFlightLand", "on the taxi again: B ours")
+    end
     _G.GamepadCompanionFlightLand.scripts.OnClick()
     eq(landed, 0, "a first press only names the stop")
     clock = clock + 1

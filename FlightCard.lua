@@ -377,21 +377,30 @@ end)
 
 local binds = CreateFrame("Frame", "GamepadCompanionFlightCardBinds", UIParent, "SecureHandlerStateTemplate")
 binds:SetAttribute("_onstate-fight", [[ if newstate == "on" then self:ClearBindings() end self:CallMethod("Fight", newstate) ]])
-local bound, landOn = {}, false
+-- (landOn: false none bound, true B bound, nil not known: decided and written again)
+local bound, landOn, fighting, clearFrom = {}, false, false, nil
+C.CLEAR_CAP = 2   -- s: landed, B given back even when read as held
 local function BHeld() return Sh.PadDown(Sh.PadButtons(), LAND_KEY) end
 local settle = Sh.Settler(BHeld, function() return C.GRACE end, Now)
 C.GRACE = 0.25
 
 -- B ours while on a taxi with a stop ahead, out of combat; true when done
 function C.Bind()
-    if InCombat() then return false end
+    -- (fighting: the driver's [combat] can come a moment before the lockdown; nothing bound
+    -- again till it says the fight is over)
+    if InCombat() or fighting then return false end
     local want = false
     if flight and OnTaxi() and C.Enabled() and type(TaxiRequestEarlyLanding) == "function" then
         local _, _, _, passed = Where()
         want = C.NextStop(flight.plan, passed) ~= nil and not flight.landing
     end
-    if want == landOn then return true end
-    if not settle.Settled() then return false end
+    if want == landOn then clearFrom = nil; return true end
+    if not settle.Settled() then
+        -- (B read as held for good, a stale pad: given back after a while anyway)
+        if want == false then clearFrom = clearFrom or Now() else clearFrom = nil end
+        if not (clearFrom and Now() - clearFrom >= C.CLEAR_CAP) then return false end
+    end
+    clearFrom = nil
     settle.Reset()
     ClearOverrideBindings(binds)
     for k in pairs(bound) do bound[k] = nil end
@@ -402,9 +411,13 @@ function C.Bind()
     landOn = want
     return true
 end
-function binds:Fight(newstate) if newstate == "on" then landOn = false; for k in pairs(bound) do bound[k] = nil end end end
+function binds:Fight(newstate)
+    fighting = newstate == "on"
+    if fighting then landOn = false; for k in pairs(bound) do bound[k] = nil end end
+end
 if RegisterStateDriver then RegisterStateDriver(binds, "fight", "[combat] on; off") end
-if Sh.Claim then Sh.Claim(bound, function() if not InCombat() then landOn = false; C.Bind() end end) end
+-- (Blizzard's sets took B: ours are still written, so not "none" but not known)
+if Sh.Claim then Sh.Claim(bound, function() if not InCombat() then landOn = nil; C.Bind() end end) end
 
 -- Taking off, flying, landing -------------------------------------------------------------
 local function Save()

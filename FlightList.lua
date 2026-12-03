@@ -1200,7 +1200,10 @@ for key, name in pairs(FL.TRIGGER_BUTTONS) do
 end
 local binds = CreateFrame("Frame", "GamepadCompanionFlightBinds", UIParent, "SecureHandlerStateTemplate")
 binds:SetAttribute("_onstate-fight", [[ if newstate == "on" then self:ClearBindings() end self:CallMethod("Fight", newstate) ]])
-local bound, bindsOn, bindsPending = {}, false, false
+-- (bindsOn: false none, "triggers" / "pad" those written, nil not known: written again.
+-- fightOn: the driver's fight, nothing bound till it ends. clearFrom: since when a clear waits)
+local bound, bindsOn, bindsPending, fightOn, clearFrom = {}, false, false, false, nil
+FL.CLEAR_CAP = 2   -- s: the list gone, its keys given back even with a pad key read as held
 local function Wipe(t) for k in pairs(t) do t[k] = nil end end
 -- (never mid-press: the triggers, and the pad keys the list may take, all up)
 local function TriggerHeld()
@@ -1216,12 +1219,19 @@ bindWaiter:Hide()
 
 -- L2 / R2 to what they should be now (the list shown: ours; else the bars'); true when done
 function FL.Bind()
-    if InCombat() then bindsPending = true; return false end
+    if InCombat() or fightOn then bindsPending = true; return false end
     bindsPending = false
     -- (false: none; "triggers": L2 / R2; "pad": the pad keys too, without gamepad mode)
     local want = panel:IsShown() and (GamepadUI() and "triggers" or "pad") or false
-    if want == bindsOn then bindWaiter:Hide(); return true end
-    if not settle.Settled() then bindWaiter:Show(); return false end
+    if want == bindsOn then bindWaiter:Hide(); clearFrom = nil; return true end
+    if not settle.Settled() then
+        -- (a pad key read as held for good, a stale pad: the list's keys go back after a while
+        -- anyway; never while L2 / R2 are really held, their release must reach their binding)
+        local lt, rt = Sh.Held()
+        if want == false and not (lt or rt) then clearFrom = clearFrom or Now() else clearFrom = nil end
+        if not (clearFrom and Now() - clearFrom >= FL.CLEAR_CAP) then bindWaiter:Show(); return false end
+    end
+    clearFrom = nil
     settle.Reset()
     bindWaiter:Hide()
     ClearOverrideBindings(binds)
@@ -1241,20 +1251,25 @@ end
 -- (a trigger held: the change that waited)
 bindWaiter:SetScript("OnUpdate", function()
     if InCombat() then bindWaiter:Hide(); bindsPending = true; return end
-    if settle.Settled() then FL.Bind() end
+    -- (Bind asks the settle itself, and gives the keys back after FL.CLEAR_CAP)
+    FL.Bind()
 end)
 -- (a fight: the driver dropped them; after it, decided again)
+-- (only after it: the driver's [combat] can come a moment before the lockdown, and binding then
+-- would keep the keys for the whole fight)
 function binds:Fight(newstate)
+    fightOn = newstate == "on"
     if newstate == "on" then bindsOn = false; Wipe(bound) end
     bindsPending = true
-    if not InCombat() then FL.Bind() end
+    if newstate ~= "on" and not InCombat() then FL.Bind() end
 end
 if RegisterStateDriver then RegisterStateDriver(binds, "fight", "[combat] on; off") end
 -- (Blizzard's sets took a trigger: ours again)
 if Sh.Claim then
     Sh.Claim(bound, function()
         if InCombat() then bindsPending = true; return end
-        bindsOn = false
+        -- (ours are still written: not "none" but not known, so Bind clears and writes again)
+        bindsOn = nil
         FL.Bind()
     end)
 end

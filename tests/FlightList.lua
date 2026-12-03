@@ -562,12 +562,14 @@ do
     GetNumRoutes = function() return 1 end
     TaxiGetNodeSlot = function() return 1 end
     local wdb = {}
+    local claimed, stalePad = nil, false
     local wns = { Shared = {
         CharDB = function() return wdb end,
         Held = function() return lt, rt end,
         PadButtons = function() return {} end,
-        PadDown = function() return false end,
+        PadDown = function() return stalePad end,
         Settler = realSettler,
+        Claim = function(_, fn) claimed = fn end,
     } }
     local kicked
     wns.FishingToast = { Paper = function() end, Kicker = function() end, SetKicker = function(_, text) kicked = text end }
@@ -622,8 +624,15 @@ do
     ClearOverrideBindings(drivers[1].f)
     drivers[1].f.Fight(drivers[1].f, "on")
     eq(L2(), nil, "a fight: L2 the bars'")
-    combat = false
     W.Bind()
+    eq(L2(), nil, "in it: nothing bound")
+    combat = false
+    -- (the driver's [combat] a moment ahead of the lockdown: nothing bound till it says the fight's over)
+    W.Bind()
+    clock = clock + 0.3
+    W.Bind()
+    eq(L2(), nil, "the lockdown gone, the driver's fight not: still the bars'")
+    drivers[1].f.Fight(drivers[1].f, "off")
     clock = clock + 0.3
     W.Bind()
     eq(L2(), "CLICK GamepadCompanionFlightTurnIns:LeftButton", "after it: ours again")
@@ -657,6 +666,54 @@ do
     clock = clock + 0.3
     W.Bind()
     eq(overrides.PADDUP, nil, "closed: the d-pad back to the bars")
+    -- a pad key read as held for good (a stale pad): the list gone, its keys back after FL.CLEAR_CAP
+    TaxiFrame.shown = true
+    W.Open()
+    clock = clock + 0.3
+    W.Bind()
+    eq(overrides.PADDUP and overrides.PADDUP.action, "CLICK GamepadCompanionFlightPad:PADDUP", "open again: ours")
+    stalePad = true
+    TaxiFrame.shown = false
+    W.Close()
+    clock = clock + 1
+    W.Bind()
+    eq(overrides.PADDUP and overrides.PADDUP.action, "CLICK GamepadCompanionFlightPad:PADDUP", "held 1 s: still waiting")
+    clock = clock + 1.1
+    W.Bind()
+    eq(overrides.PADDUP, nil, "held past the cap: given back")
+    eq(L2(), nil, "L2 too")
+    stalePad = false
+    -- a trigger really held: never capped (its release must reach its own binding)
+    TaxiFrame.shown = true
+    W.Open()
+    clock = clock + 0.3
+    W.Bind()
+    lt = true
+    TaxiFrame.shown = false
+    W.Close()
+    clock = clock + 5
+    W.Bind()
+    eq(L2(), "CLICK GamepadCompanionFlightTurnIns:LeftButton", "L2 held 5 s: still waiting, no cap")
+    lt = false
+    W.Bind()
+    clock = clock + 0.3
+    W.Bind()
+    eq(L2(), nil, "let go: given back")
+    -- Blizzard's sets take a key while ours wait to be cleared: ours still written, so cleared after
+    TaxiFrame.shown = true
+    W.Open()
+    clock = clock + 0.3
+    W.Bind()
+    lt = true
+    TaxiFrame.shown = false
+    W.Close()
+    claimed()
+    lt = false
+    W.Bind()
+    clock = clock + 0.3
+    W.Bind()
+    eq(overrides.PADDUP, nil, "claimed while waiting: still given back")
+    eq(L2(), nil, "L2 too, after a claim")
     gamepadUI = true
 end
 
