@@ -912,6 +912,19 @@ end
 local compactcount, compactflips, goblincross = 0, 0, 0
 do
     assert(K.Crc16({ 49, 50, 51, 52, 53, 54, 55, 56, 57 }) == 0x29B1, "CRC-16/CCITT-FALSE check value")
+    -- (the table CRC is the bit by bit one, byte for byte; its own block: no name of the
+    -- vectors' generator shadowed)
+    do
+    assert(K.Crc16({}) == 0xFFFF and K.Crc16Slow({}) == 0xFFFF, "CRC-16 of nothing: its init")
+    local seed = 12345
+    local function rnd(n) seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n end
+    for _ = 1, 400 do
+        local bytes = {}
+        for i = 1, rnd(40) + 1 do bytes[i] = rnd(256) end
+        assert(K.Crc16(bytes) == K.Crc16Slow(bytes), "CRC-16 by table = bit by bit")
+    end
+    assert(K.Crc16({ 0, 255, 128, 1 }) == K.Crc16Slow({ 0, 255, 128, 1 }), "CRC-16 edges")
+    end
     -- Ten Minute Goblin's pure row coder, loaded without the game part (no CreateFrame while it loads)
     local TMG
     do

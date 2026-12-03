@@ -551,7 +551,8 @@ local CSECTIONS = { "light", "trig", "spell", "map", "node" }
 local XSECTIONS = { "goblin", "world", "herbs" }   -- the second header's flags, in order
 
 -- CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, not reflected). Check value: "123456789" -> 0x29B1
-function K.Crc16(bytes)
+-- The bit by bit way (the reference; tests check the fast one against it)
+function K.Crc16Slow(bytes)
     local crc = 0xFFFF
     for _, byte in ipairs(bytes) do
         crc = BXor(crc, byte * 256)
@@ -560,6 +561,29 @@ function K.Crc16(bytes)
         end
     end
     return crc
+end
+-- By table, a byte at a time: the same values, about ten times quicker (the strip's CRC took
+-- 0.51 ms a redraw, PerfProbe 2026-12-02). CRC_HI / CRC_LO: each byte's table entry, its two
+-- bytes; XOR4[a * 16 + b]: two nibbles' XOR
+local XOR4, CRC_HI, CRC_LO = {}, {}, {}
+for a = 0, 15 do for b = 0, 15 do XOR4[a * 16 + b] = BXor(a, b) end end
+for i = 0, 255 do
+    local crc = i * 256
+    for _ = 1, 8 do
+        if crc >= 32768 then crc = BXor((crc * 2) % 65536, 0x1021) else crc = (crc * 2) % 65536 end
+    end
+    CRC_HI[i], CRC_LO[i] = floor(crc / 256), crc % 256
+end
+local function Xor8(a, b)
+    return XOR4[floor(a / 16) * 16 + floor(b / 16)] * 16 + XOR4[(a % 16) * 16 + b % 16]
+end
+function K.Crc16(bytes)
+    local hi, lo = 255, 255
+    for i = 1, #bytes do
+        local t = Xor8(hi, bytes[i])
+        hi, lo = Xor8(lo, CRC_HI[t]), CRC_LO[t]
+    end
+    return hi * 256 + lo
 end
 
 local function Crc16Bits(bits, n)
