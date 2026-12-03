@@ -7,6 +7,7 @@
 - Setup › Nodes › Ores: **Treasure** is back (Show / Track / Mute), the last row
 - Flight list and flight card: their pad keys are always given back when the map closes or you land (a key held at close, Blizzard's own keys taking one, a fight starting)
 - Faster: the strip's check (CRC) by table, node choices worked out once, Quick use reads only food, drink and potions on a bag change, two idle per-frame watchers stopped
+- Faster: the strip redraws only the cells that changed
 - Trace: a stuck pad writes ten BLOCKED lines a session, so the lines naming the real addon stay
 
 ## 0.94.2 (2026-12-02)

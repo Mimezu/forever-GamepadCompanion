@@ -217,6 +217,26 @@ assert(K.frame.points[1][1] == "BOTTOMLEFT" and K.frame.points[1][4] == 0 and K.
 local tex1 = K.compactTextures[1]
 assert(tex1.color[1] == 1 and tex1.color[2] == 0 and tex1.color[3] == 1, "marker drawn")
 assert(#lineCells() == 17 and not K.compactTextures[18]:IsShown(), "17 cells, the rest hidden")
+-- a redraw of the same line touches no cell; a changed line only the cells that changed
+do
+    local sets, set = 0, methods.SetColorTexture
+    methods.SetColorTexture = function(self, ...) sets = sets + 1; return set(self, ...) end
+    local cells = K.EncodeCompact(K.CompactParts())
+    K.DrawCompact(cells); sets = 0
+    K.DrawCompact(cells)
+    assert(sets == 0, "the same line again: no cell set")
+    local other = {}
+    for i, c in ipairs(cells) do other[i] = { c[1], c[2], c[3] } end
+    other[9] = { (other[9][1] + 1) % 8, other[9][2], other[9][3] }
+    K.DrawCompact(other)
+    assert(sets == 1 and math.floor(K.compactTextures[9].color[1] * 7 + 0.5) == other[9][1], "one cell changed: one set")
+    other[#other] = nil
+    K.DrawCompact(other)
+    assert(not K.compactTextures[#cells]:IsShown() and K.compactTextures[#cells - 1]:IsShown(), "a cell shorter: the last hidden")
+    K.DrawCompact(cells)
+    assert(#lineCells() == #cells, "back as it was")
+    methods.SetColorTexture = set
+end
 K.frame:SetScale(2); K.Layout()
 assert(math.abs(K.frame.height - unit / 2) < 1e-9, "effective scale")
 K.frame:SetScale(1); K.Layout()

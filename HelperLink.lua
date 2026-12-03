@@ -1518,11 +1518,18 @@ end
 function GamepadCompanionCheckMinimap() return K.AskCheck() end
 
 -- The line's cells (levels 0-7 a channel: level / 7), the cells past its end hidden
+-- (each cell's levels as drawn, r * 64 + g * 8 + b, -1 hidden: a cell as it was is left alone.
+-- Every cell set again on each redraw cost 0.86 ms of the 1.57, PerfProbe 2026-12-02)
+local drawnKeys = {}
 function K.DrawCompact(cells)
     for i, tex in ipairs(textures or {}) do
         local c = cells and cells[i]
-        if c then tex:SetColorTexture(c[1] / 7, c[2] / 7, c[3] / 7, 1) end
-        tex:SetShown(c ~= nil)
+        local key = c and (c[1] * 64 + c[2] * 8 + c[3]) or -1
+        if drawnKeys[i] ~= key then
+            drawnKeys[i] = key
+            if c then tex:SetColorTexture(c[1] / 7, c[2] / 7, c[3] / 7, 1) end
+            tex:SetShown(c ~= nil)
+        end
     end
 end
 
@@ -1534,6 +1541,7 @@ local function Build()
     frame:SetScale(1)
     if frame.SetIgnoreParentScale then frame:SetIgnoreParentScale(true) end
     textures = {}
+    for i in pairs(drawnKeys) do drawnKeys[i] = nil end
     for i = 1, K.COMPACT_MAX do
         local tex = frame:CreateTexture(nil, "OVERLAY")
         if tex.SetSnapToPixelGrid then tex:SetSnapToPixelGrid(false) end
