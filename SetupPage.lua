@@ -572,11 +572,13 @@ local function KindName(name)
 end
 pg.KindName = KindName
 
--- The kinds a popup offers: { kind, label, need (skill) }
+-- The kinds a popup offers: { kind, label, need (skill), apart (a rule above it) }. Ores ends
+-- with Treasure (the old card's last kind, 0.93)
 function pg.NodeKinds(which)
     local NS, out = ns.NodeSense, {}
     if which == "ores" then
         for _, o in ipairs(NS.ORES) do out[#out + 1] = { o[2], KindName(o[1]), o[3] } end
+        out[#out + 1] = { NS.TREASURE, "Treasure", 1, true }
     else
         for i, h in ipairs(NS.HERBS) do out[#out + 1] = { NS.HerbKind(i), KindName(h[1]), h[2] } end
     end
@@ -631,11 +633,14 @@ function pg.NodePopup(which)
     local cols = herbs and 2 or 1
     local perCol = math.ceil(#kinds / cols)
     local top = herbs and -86 or -48
+    local APART = 12   -- (the rule's room above an apart row)
+    local extra = 0
+    for _, k in ipairs(kinds) do if k[4] then extra = extra + APART end end
     local f = CreateFrame("Frame", herbs and "GamepadCompanionNodeHerbs" or "GamepadCompanionNodeOres", Shell.Window())
     f:SetFrameStrata("DIALOG")
     f:SetToplevel(true)
     f:EnableMouse(true)
-    f:SetSize(cols * ROW_W + (cols - 1) * 28 + 32, -top + perCol * ROW_H + 40)
+    f:SetSize(cols * ROW_W + (cols - 1) * 28 + 32, -top + perCol * ROW_H + extra + 40)
     f:SetPoint("CENTER", Shell.Window(), "CENTER", 0, 0)
     S.Panel(f)
     S.Text(f, herbs and "Herbs" or "Ores", 14, -12, 300, 13, YELLOW)
@@ -658,9 +663,17 @@ function pg.NodePopup(which)
         rule:SetPoint("TOPLEFT", 14, -78); rule:SetPoint("TOPRIGHT", -14, -78); rule:SetHeight(1)
         rule:SetColorTexture(0.68, 0.5, 0.26, 0.35)
     end
+    local shift = 0
     for i, k in ipairs(kinds) do
         local col, r = math.floor((i - 1) / perCol), (i - 1) % perCol
-        local row = KindRow(f, 16 + col * (ROW_W + 28), top - r * ROW_H, k[2],
+        if k[4] then
+            shift = shift + APART
+            local rule = f:CreateTexture(nil, "BORDER")
+            rule:SetPoint("TOPLEFT", 14 + col * (ROW_W + 28), top - r * ROW_H - shift + APART / 2 + 2)
+            rule:SetSize(ROW_W + 4, 1)
+            rule:SetColorTexture(0.68, 0.5, 0.26, 0.35)
+        end
+        local row = KindRow(f, 16 + col * (ROW_W + 28), top - r * ROW_H - shift, k[2],
             function() return NS.Mode(k[1]) end, function(m) NS.SetMode(k[1], m) end)
         row.kind, row.need = k[1], k[3]
         for _, b in pairs(row.buttons) do S.Tooltip(b, k[2], k[3] > 1 and ("Skill " .. k[3]) or nil) end
