@@ -393,7 +393,7 @@ function M.Phase() return motion and motion.Phase() end
 function M.Step(elapsed) return motion and motion.Step(elapsed) end
 
 -- The wait shown on the passage: { kind, id, start, ends, title, gives, icon }
-local wait
+local wait, waiter
 function M.Waiting() return wait end
 -- The Cards tab's key for what shows now (its Cinematic switch, its Paper): the wait's kind, else
 -- the card's
@@ -416,6 +416,7 @@ function M.Wait(kind, id, start, ends, title, gives, icon)
     if not (M.Enabled(kind) and ns.Passage) then return nil end
     wait = { kind = kind, id = id, start = start, ends = ends, title = title, gives = gives, icon = icon }
     ns.Passage.Show("meal", Spec(Now()))
+    if waiter then waiter:Show() end
     return wait
 end
 
@@ -431,8 +432,10 @@ local function Tick()
     if ns.Passage then ns.Passage.Update("meal", Spec(now)) end
 end
 M.Tick = Tick
-local waiter = CreateFrame("Frame")
-waiter:SetScript("OnUpdate", function() Tick() end)
+-- (shown only while a wait is up)
+waiter = CreateFrame("Frame")
+waiter:Hide()
+waiter:SetScript("OnUpdate", function() if wait then Tick() else waiter:Hide() end end)
 
 -- Shows a meal's buff (a: a Buffs() entry) as kind's card; the words shown, or nil
 function M.Show(kind, a)
