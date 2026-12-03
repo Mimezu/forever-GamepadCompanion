@@ -258,3 +258,4 @@ FrameGambitDB
 FrameGambitAPI
 GetLootRollItemLink
 IsPlayerSpell
+GroupLootContainer_Update

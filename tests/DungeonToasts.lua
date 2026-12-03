@@ -435,5 +435,32 @@ clock = clock + D.SETTLE + 1
 drops["21:2"] = { itemHyperlink = "|cff0070dd|Hitem:7000::::|h[Gnarled Staff]|h|r", startTime = 100, duration = 60, winner = Roll("Garrosh", 3, 8), rollInfos = {} }
 check(D.OnDrop(21, 2) ~= nil, "settled: a won drop shown, seen rolling or not")
 
+-- The loot card's place on the rolls: the roll box only while it has a place. Hidden with its last
+-- roll frame, the game clears its points, and a card on it was drawn nowhere (Uldaman 2026-12-02)
+do
+    local lootCard = frames.GamepadCompanionLootCard
+    local box = { shown = true, points = 1 }
+    function box:IsShown() return self.shown end
+    function box:GetNumPoints() return self.points end
+    function box:GetCenter() return 640, 200 end
+    function box:GetBottom() return 150 end
+    function box:GetEffectiveScale() return 1 end
+    GroupLootContainer = box
+    D.SetLootPlace("rolls")
+    D.boxSpot = nil
+    D.LootAnchor(0)
+    eq(lootCard.point[2], box, "rolls up: on the roll box")
+    D.KeepBoxSpot()
+    check(D.boxSpot and D.boxSpot.x == 640 and D.boxSpot.bottom == 150, "its spot kept while placed")
+    box.shown, box.points = false, 0
+    D.LootAnchor(0)
+    check(lootCard.point[2] == UIParent and lootCard.point[3] == "BOTTOMLEFT" and lootCard.point[4] == 640 and lootCard.point[5] == 156,
+        "the last roll gone: where the box was, not on it")
+    D.boxSpot = nil
+    D.LootAnchor(0)
+    check(lootCard.point[2] == UIParent and lootCard.point[3] == "BOTTOM" and lootCard.point[5] == 300, "never placed: above the bars")
+    GroupLootContainer = nil
+end
+
 io.write(("%d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

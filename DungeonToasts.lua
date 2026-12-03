@@ -214,7 +214,26 @@ local loot, lootMotion
 local queue, upAt = {}, nil
 D.queue = queue
 
--- Where the roll frames were (or the top, the centre: the Cards tab); y: the rise
+-- Where the roll frames were (or the top, the centre: the Cards tab); y: the rise.
+-- GroupLootContainer has a place only while a roll frame shows: hidden with the last one, the
+-- game clears its points (ManagedFrameSystem RemoveManagedFrame), and the card shows just then.
+-- On a box with no place the card was drawn nowhere (Uldaman 2026-12-02: 13 rolls, no card,
+-- the trace said "shown"). So the box's spot is kept while it has one (screen pixels: its
+-- centre, its foot) and the card goes there after; never seen: above the bars
+D.boxSpot = nil
+local function BoxPlaced(box)
+    if not (type(box) == "table" and Call(box.IsShown, box)) then return false end
+    local n = Call(box.GetNumPoints, box)
+    return type(n) == "number" and not secret(n) and n > 0
+end
+local function KeepBoxSpot(box)
+    local x, b, k = Call(box.GetCenter, box), Call(box.GetBottom, box), Call(box.GetEffectiveScale, box)
+    if type(x) == "number" and type(b) == "number" and type(k) == "number" and not (secret(x) or secret(b) or secret(k)) then
+        local spot = D.boxSpot or {}
+        spot.x, spot.bottom = x * k, b * k
+        D.boxSpot = spot
+    end
+end
 local function LootAnchor(y)
     local box, place = _G.GroupLootContainer, D.LootPlace()
     loot:ClearAllPoints()
@@ -222,11 +241,25 @@ local function LootAnchor(y)
         loot:SetPoint("TOP", UIParent, "TOP", 0, -150 + (y or 0))
     elseif place == "centre" then
         loot:SetPoint("BOTTOM", UIParent, "CENTER", 0, 90 + (y or 0))
-    elseif box then
+    elseif BoxPlaced(box) then
+        KeepBoxSpot(box)
         loot:SetPoint("BOTTOM", box, "BOTTOM", 0, 6 + (y or 0))
+    elseif D.boxSpot then
+        local k = Call(loot.GetEffectiveScale, loot) or 1
+        if type(k) ~= "number" or secret(k) or k <= 0 then k = 1 end
+        loot:SetPoint("BOTTOM", UIParent, "BOTTOMLEFT", D.boxSpot.x / k, D.boxSpot.bottom / k + 6 + (y or 0))
     else
         loot:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 300 + (y or 0))
     end
+end
+D.LootAnchor = function(y) if loot then LootAnchor(y) end end
+-- The box's spot while rolls are up (reads only): after Blizzard places it, and just after a roll starts
+function D.KeepBoxSpot()
+    local box = _G.GroupLootContainer
+    if BoxPlaced(box) then KeepBoxSpot(box) end
+end
+if hooksecurefunc and type(_G.GroupLootContainer_Update) == "function" then
+    hooksecurefunc("GroupLootContainer_Update", function() D.KeepBoxSpot() end)
 end
 
 local function Height(fs)
@@ -727,7 +760,7 @@ local events = CreateFrame("Frame")
 for ev in pairs(CHAT_EVENTS) do pcall(events.RegisterEvent, events, ev) end
 D.Entered()
 for _, ev in ipairs({ "LOOT_HISTORY_UPDATE_DROP", "LOOT_HISTORY_CLEAR_HISTORY", "PLAYER_ENTERING_WORLD", "CHAT_MSG_LOOT",
-    "START_LOOT_ROLL", "LOOT_ROLLS_COMPLETE" }) do
+    "START_LOOT_ROLL", "LOOT_ROLLS_COMPLETE", "UI_SCALE_CHANGED", "DISPLAY_SIZE_CHANGED" }) do
     pcall(events.RegisterEvent, events, ev)
 end
 events:SetScript("OnEvent", function(_, event, ...)
@@ -736,10 +769,15 @@ events:SetScript("OnEvent", function(_, event, ...)
     elseif event == "CHAT_MSG_LOOT" then
         D.OnLootChat((...))
     elseif event == "START_LOOT_ROLL" or event == "LOOT_ROLLS_COMPLETE" then
+        -- (the roll frames' spot, for the card after the last one goes)
+        if event == "START_LOOT_ROLL" and C_Timer and C_Timer.After then C_Timer.After(0, D.KeepBoxSpot) end
         -- (traced only: what the game sends, for the next run's proof)
         local rollID = ...
         local link = type(GetLootRollItemLink) == "function" and Plain(Call(GetLootRollItemLink, rollID)) or nil
         D.Trace(("%s %s %s"):format(event, tostring(Plain(rollID)), tostring(D.LinkName(link))))
+    elseif event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
+        -- (the roll box's kept spot is in screen pixels: seen again at the next roll)
+        D.boxSpot = nil
     elseif event == "LOOT_HISTORY_CLEAR_HISTORY" then
         D.ForgetLoot()
     elseif event == "PLAYER_ENTERING_WORLD" then
