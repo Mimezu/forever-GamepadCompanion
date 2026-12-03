@@ -914,6 +914,8 @@ do
     local arrivedAt, tipAt
     function S.WatchMinimapCursor()
         local on, x, y = OnMinimap()
+        -- (off the minimap before and now: nothing to say; the modes aren't read each frame)
+        if not on and not wasOn then return end
         local now = Get(GetTime) or 0
         if on and wasOn and not tipSeen and TipShown() then
             tipSeen, tipAt = true, now
