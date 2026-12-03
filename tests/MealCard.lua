@@ -127,6 +127,14 @@ eq(M.Kind({ name = "Warmth", spellId = 999003, duration = 3600 }, fireOn), "fire
 eq(M.Kind({ name = "Warmth", spellId = 999003, duration = 3600, sourceUnit = "party2" }, fireOn), nil, "a party member's while by the fire: not the fire's")
 eq(M.Kind({ name = "Warmth", spellId = 999003, duration = 3600 }, { eating = {}, fire = { at = 8 }, now = 10 }), "fire", "the timer seen 2 s ago: the fire's")
 eq(M.Kind({ name = "Warmth", spellId = 999003, duration = 3600 }, { eating = {}, fire = { at = 0 }, now = 10 }), nil, "seen 10 s ago: not")
+-- a spell of your own while drinking or by the fire: no card (Righteous Fury's meal card, 2026-12-02)
+local mine = function(id) return id == 25780 end
+eq(M.Kind({ name = "Righteous Fury", spellId = 25780, duration = 1800, sourceUnit = "player", isFromPlayerOrPlayerPet = true },
+    { eating = { now = true }, fire = {}, now = 0, ownSpell = mine }), nil, "your own spell while drinking: not a meal")
+eq(M.Kind({ name = "Righteous Fury", spellId = 25780, duration = 1800, sourceUnit = "player", isFromPlayerOrPlayerPet = true },
+    { eating = {}, fire = { now = true }, now = 0, ownSpell = mine }), nil, "your own spell by the fire: not the fire's")
+eq(M.Kind({ name = "Hearty Stew", spellId = 999001, duration = 900, sourceUnit = "player", isFromPlayerOrPlayerPet = true },
+    { eating = { now = true }, fire = {}, now = 0, ownSpell = mine }), "meal", "a food's buff, not a spell of yours: still a meal")
 
 -- The reads: eating, then Well Fed ----------------------------------------------------------------
 local shows = 0

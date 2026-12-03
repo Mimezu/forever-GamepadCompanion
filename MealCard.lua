@@ -81,6 +81,9 @@ function M.Kind(aura, state)
     -- (theirs: from an item, or a fire; a party member's blessing while you eat is not a meal)
     local own = aura.sourceUnit == nil or aura.sourceUnit == "player"
     if not own then return nil end
+    -- (a spell of the player's own, cast while drinking or by the fire, is no meal: a paladin's
+    -- Righteous Fury got the meal card, TraceDB.meal 2026-12-02)
+    if aura.spellId ~= nil and state.ownSpell and state.ownSpell(aura.spellId) then return nil end
     local now = state.now or 0
     if aura.isFromPlayerOrPlayerPet ~= false and Recent(state.eating, now) then return "meal" end
     if Recent(state.fire, now) then return "fire" end
@@ -487,7 +490,7 @@ end
 
 -- A buff food just used (the item, or its spell cast): { at, food, how }. The eating aura that
 -- starts within M.PENDING s of it is that food's
-local pending
+local pending, OwnSpell
 function M.Ate(food, how, now)
     now = now or Now()
     pending = { at = now, food = food, how = how }
@@ -525,6 +528,13 @@ local function BagWait(now, why)
     if wait then return end
     Trace(("bag: %s -> wait %s"):format(why, M.Clock(M.BAG.tick)))
     M.Wait("bag", "bag@" .. now, now, now + M.BAG.tick, nil, M.BagGives(bag.stacks), M.BAG.icon)
+end
+
+-- The player's own spells: in the spellbook (a food's buff never is)
+OwnSpell = function(id)
+    if IsPlayerSpell and Call(IsPlayerSpell, id) then return true end
+    if IsSpellKnown and Call(IsSpellKnown, id) then return true end
+    return false
 end
 
 -- A spell cast: the bag laid out, or a buff food's own spell ("Nutritious Food")
@@ -683,7 +693,7 @@ function M.Scan(now)
     end
     local wasPrimed = primed
     seen, primed = here, true
-    local st = { eating = eating, fire = fire, now = now }
+    local st = { eating = eating, fire = fire, now = now, ownSpell = OwnSpell }
     for _, a in ipairs(fresh) do
         local kind = M.Kind(a, st)
         if kind == "fire" and a.again then
