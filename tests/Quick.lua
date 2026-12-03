@@ -118,6 +118,17 @@ bags = { 3771, 1645, 1710 }
 eq(T.MacroText("quick:food", ns.Shared.lookup), "/use item:3771", "first ask: scanned")
 eq(select(1, Q.Look("food")), "Wild Hog Shank", "icon and name: the pick")
 eq(select(1, Q.Look("mana")), "No potion", "empty: quiet")
+-- (a bag item that is no consumable: read no further than its class)
+do
+    local full = 0
+    local get = C_Item.GetItemInfo
+    C_Item.GetItemInfo = function(id) full = full + 1; return get(id) end
+    bags = { 6948, 3771 }
+    local items = Q.Scan()
+    eq(#items, 1, "the hearthstone: not an item for Quick use")
+    eq(full, 1, "read in full: the food only")
+    C_Item.GetItemInfo = get
+end
 applied = 0
 bags = { 1114, 3771, 1645, 1710 }
 check(Q.Refresh(), "bags changed: new pick")

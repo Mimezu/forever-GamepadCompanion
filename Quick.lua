@@ -46,16 +46,20 @@ function Q.Scan()
             if id and not seen[id] then
                 seen[id] = true
                 local _, _, _, _, _, classID, subclass = Call(C_Item.GetItemInfoInstant, id)
-                local name, _, quality, ilvl, reqLevel = Call(C_Item.GetItemInfo or GetItemInfo, id)
-                -- (not known yet: its info will come; only that one calls for a new scan)
-                if not name then missing[id] = true end
-                local item = { id = id, name = name, classID = classID, subclass = subclass,
-                    spell = Call(C_Item.GetItemSpell or GetItemSpell, id), quality = quality, ilvl = ilvl,
-                    reqLevel = reqLevel, usable = Call(C_Item.IsUsableItem, id) and true or false }
-                local kinds = T.QuickKinds(item)
-                if kinds then
-                    if kinds.food then item.buff = BuffFood(id) end
-                    items[#items + 1] = item
+                -- (not a consumable nor a healthstone: never a pick (T.QuickKinds), so not read on;
+                -- every item read in full made each bag change 5-15 ms, PerfProbe 2026-12-02)
+                if classID == 0 or T.HEALTHSTONES[id] then
+                    local name, _, quality, ilvl, reqLevel = Call(C_Item.GetItemInfo or GetItemInfo, id)
+                    -- (not known yet: its info will come; only that one calls for a new scan)
+                    if not name then missing[id] = true end
+                    local item = { id = id, name = name, classID = classID, subclass = subclass,
+                        spell = Call(C_Item.GetItemSpell or GetItemSpell, id), quality = quality, ilvl = ilvl,
+                        reqLevel = reqLevel, usable = Call(C_Item.IsUsableItem, id) and true or false }
+                    local kinds = T.QuickKinds(item)
+                    if kinds then
+                        if kinds.food then item.buff = BuffFood(id) end
+                        items[#items + 1] = item
+                    end
                 end
             end
         end
