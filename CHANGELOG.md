@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.94.3 (2026-12-03)
+
+- Loot rolls: the card shows where the roll frames were. At Place "Rolls" it sat on the roll box, which the game clears as the last roll ends, so it was drawn nowhere (and in Preview)
+- Meal card: a buff you cast yourself while drinking (Righteous Fury, a Blessing) no longer counts as the meal's or the fire's
+- Setup › Nodes › Ores: **Treasure** is back (Show / Track / Mute), the last row
+- Flight list and flight card: their pad keys are always given back when the map closes or you land (a key held at close, Blizzard's own keys taking one, a fight starting)
+- Faster: the strip's check (CRC) by table, node choices worked out once, Quick use reads only food, drink and potions on a bag change, two idle per-frame watchers stopped
+- Trace: a stuck pad writes ten BLOCKED lines a session, so the lines naming the real addon stay
+
 ## 0.94.2 (2026-12-02)
 
 - Cards: **Meal**, **Campfire** and **Bedroll** apart, each on or off and kept in Cinematic or not. Meal: a meal's ten seconds and its Well Fed card; Campfire: the fire's minute and its card; Bedroll: each minute on the bedroll till its Well-Rested stack (1% more XP, three at most). All three on; a Meal card turned off before keeps Campfire and Bedroll off
