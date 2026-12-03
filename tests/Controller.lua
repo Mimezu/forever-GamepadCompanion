@@ -1552,6 +1552,13 @@ do
     RunTimers()
     eq(#errors(), n1 + 1, "the fourth block: one line")
     check(errors()[#errors()]:find("BLOCKED", 1, true) ~= nil, "the block itself")
+    -- (a stuck pad blocks at every window: ten lines a session, then quiet)
+    for _ = 1, 20 do Keys.Blocked("Details", "SetPreferredGamepadInteractTarget()") end
+    RunTimers()
+    local blocked = 0
+    for _, line in ipairs(errors()) do if line:find("BLOCKED", 1, true) then blocked = blocked + 1 end end
+    eq(blocked, 10, "ten BLOCKED lines a session at most")
+    check(errors()[#errors()]:find("the last written this session", 1, true) ~= nil, "the tenth says so")
     n1 = #errors()
     Keys.Blocked("Details", "SomethingElse()")
     eq(#errors(), n1, "another protected function: not the hand-back, nothing")

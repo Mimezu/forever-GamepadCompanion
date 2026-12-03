@@ -739,7 +739,7 @@ function Keys.PadStuckBy()
     if ok then return nil end
     return tostring(who or "?")
 end
-local stuckSaid, blockedTraced = {}, 0
+local stuckSaid, blockedTraced, blockedLines = {}, 0, 0
 local function SayStuck(addon)
     -- (the way out: PadRescue's line, Cross runs /reload)
     if ns.PadRescue and ns.PadRescue.Stuck then ns.PadRescue.Stuck(addon) end
@@ -759,7 +759,13 @@ function Keys.PadHealth()
 end
 function Keys.Blocked(addon, fn)
     if not (fn and Keys.PAD_HANDBACK[fn]) then return end
-    Trace(("BLOCKED %s by %s: the pad's hand-back stopped (jump, Interact)"):format(tostring(fn), tostring(addon)), "errors")
+    -- (the first few of a session: a stuck pad sends one at each window, five a second, and they
+    -- pushed the TAINT FIRST / STACK lines out of the 200, TraceDB 2026-12-02)
+    blockedLines = blockedLines + 1
+    if blockedLines <= 10 then
+        Trace(("BLOCKED %s by %s: the pad's hand-back stopped (jump, Interact)%s"):format(tostring(fn), tostring(addon),
+            blockedLines == 10 and "; the last written this session" or ""), "errors")
+    end
     -- (the event comes inside the refused call: the stack is the closing's, Blizzard's frames
     -- and the addon's; the first three of a session, the rest would say the same)
     if blockedTraced < 3 then
