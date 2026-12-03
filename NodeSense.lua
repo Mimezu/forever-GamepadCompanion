@@ -178,6 +178,7 @@ end
 -- arrow once known), nil: shown. Per character: CharDB.nodeKinds[kind]. A listed herb (14-42)
 -- without a choice of its own takes the herbs' (kind 32: every herb's, as before 0.94.1)
 S.MODES = { "show", "track", "mute" }
+-- (every writer of nodeKinds bumps S.rev: S.Prefs keeps its table till then)
 local function Kinds()
     local db = Sh and Sh.CharDB and Sh.CharDB()
     return db and type(db.nodeKinds) == "table" and db.nodeKinds or nil
@@ -189,8 +190,11 @@ function S.Mode(kind)
     if S.IsHerb(kind) and kind ~= S.HERB and Valid(m) == nil then m = kinds and kinds[S.HERB] end
     return (m == "track" or m == "mute") and m or "show"
 end
+-- (each choice written bumps S.rev: S.Prefs is worked out again)
+S.rev = 0
 -- (a listed herb's own choice is kept even when it's Show: Show over the herbs' Track)
 function S.SetMode(kind, mode)
+    S.rev = S.rev + 1
     local db = Sh.CharDB()
     if type(db.nodeKinds) ~= "table" then db.nodeKinds = {} end
     if S.IsHerb(kind) and kind ~= S.HERB then
@@ -206,6 +210,7 @@ function S.SetAllHerbs(mode)
     local kinds = Kinds()
     if not kinds then return end
     for i = 1, #S.HERBS do kinds[S.HerbKind(i)] = nil end
+    S.rev = S.rev + 1
 end
 -- Each listed herb's choice for WoW Helper (S.HERBS' order, 0 show, 1 track, 2 mute), or nil when
 -- none has one of its own (every herb then the herbs' choice, the row's herb slot)
@@ -319,8 +324,18 @@ local function SkillFor(tracking)
     return skills[tracking]
 end
 
--- (the game's: with your Mining skill)
-function S.Prefs() return S.PrefsFor(SkillFor(1)) end
+-- (the game's: with your Mining skill). Asked each frame (HelperLink.SetMap): the same table
+-- back till the skill, the character's choices or a choice change (S.rev); PrefsFor each frame
+-- cost 0.08 ms, PerfProbe 2026-12-02
+local memo = {}
+function S.Prefs()
+    local skill = SkillFor(1)
+    local db = Sh and Sh.CharDB and Sh.CharDB()
+    local kinds = Kinds()
+    if memo.p and memo.skill == skill and memo.db == db and memo.kinds == kinds and memo.rev == S.rev then return memo.p end
+    memo.p, memo.skill, memo.db, memo.kinds, memo.rev = S.PrefsFor(skill), skill, db, kinds, S.rev
+    return memo.p
+end
 -- Your Mining skill (nil: not known), read every 10 s at most (Mining.lua: R2 on a vein)
 function S.MiningSkill() return SkillFor(1) end
 -- Your Herbalism skill, the same (Mining.lua: R2 on an herb)

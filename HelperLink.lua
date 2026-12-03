@@ -989,7 +989,11 @@ end
 K.map = nil
 function K.SetMap(m)
     -- (the kinds' choices with it: a pick in Setup, a skill up)
-    if m ~= nil and ns.NodeSense and ns.NodeSense.Prefs then K.SetNodePrefs(ns.NodeSense.Prefs()) end
+    -- (the same table as last time: nothing changed, no key to build)
+    if m ~= nil and ns.NodeSense and ns.NodeSense.Prefs then
+        local p = ns.NodeSense.Prefs()
+        if p == nil or p ~= K.prefsFrom then K.prefsFrom = p; K.SetNodePrefs(p) end
+    end
     if m == nil then
         if K.map then K.map = nil; dirty = true end
         return
