@@ -571,11 +571,18 @@ do
 end
 panel:Hide()
 -- (Frame Gambit's Cinematic: kept. Made on UIParent before the map takes it, Cinematic darkened
--- it there and it stayed dark under the map)
-do
+-- it there and it stayed dark under the map. Frame Gambit loads after us (its OptionalDeps name
+-- GPC): asked again at login and on each open until it answers)
+local keptInCinematic = false
+local function KeepInCinematic()
+    if keptInCinematic then return end
     local api = _G.FrameGambitAPI
-    if api and type(api.RegisterCinematicWindow) == "function" then pcall(api.RegisterCinematicWindow, panel) end
+    if api and type(api.RegisterCinematicWindow) == "function" then
+        local ok, done = pcall(api.RegisterCinematicWindow, panel)
+        keptInCinematic = ok and done and true or false
+    end
 end
+KeepInCinematic()
 panel:SetSize(WIDTH, 608)
 panel:EnableMouse(true)
 if panel.TitleText then panel.TitleText:SetText("Fly to") end
@@ -1516,6 +1523,7 @@ end
 function FL.Open()
     local taxi = _G.TaxiFrame
     if not FL.Wanted(FL.Enabled(), taxi and taxi:IsShown()) then return FL.Close() end
+    KeepInCinematic()
     Layout(taxi)
     state.here, state.nodes = FL.Read(Api())
     state.view = FL.View()
@@ -1577,6 +1585,7 @@ for _, e in ipairs({ "PLAYER_LOGIN", "TAXIMAP_OPENED", "TAXIMAP_CLOSED", "PLAYER
 end
 events:SetScript("OnEvent", function(_, event)
     Hook()
+    if event == "PLAYER_LOGIN" then KeepInCinematic() end
     if event == "PLAYER_REGEN_DISABLED" then Take(false); hold.key = nil
     elseif event == "PLAYER_REGEN_ENABLED" then
         if panel:IsShown() then Take(true) end

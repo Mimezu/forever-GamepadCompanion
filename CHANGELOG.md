@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.95.2 (2026-12-04)
+
+- Fixed: the flight list beside the taxi map stayed hidden in Frame Gambit's Cinematic
+
 ## 0.95.1 (2026-12-04)
 
 - Controller and Bars: drag a slot onto another and the two swap. Picked up and put on a full slot, the action that was there goes on your cursor, as on Blizzard's bars

@@ -542,7 +542,8 @@ do
     local gamepadUI = true
     InputUtil = { IsGamepadUIEnabled = function() return gamepadUI end }
     local registered = {}
-    FrameGambitAPI = { RegisterCinematicWindow = function(f) registered[f] = true; return true end }
+    -- (Frame Gambit loads after GPC: its API isn't there yet while FlightList.lua loads)
+    FrameGambitAPI = nil
     C_Timer = { After = function(_, fn) fn() end }
     InCombatLockdown = function() return combat end
     GetTime = function() return clock end
@@ -579,6 +580,8 @@ do
         ReadyForTurnIn = function() return true end,
     }
     assert(loadfile(root .. "/FlightList.lua"))("GamepadCompanion", wns)
+    check(not registered[frames.GamepadCompanionFlightList], "Frame Gambit not loaded yet: not kept")
+    FrameGambitAPI = { RegisterCinematicWindow = function(f) registered[f] = true; return true end }
     local W = wns.FlightList
     local function L2() return overrides.PADLTRIGGER and overrides.PADLTRIGGER.action end
     eq(drivers[1] and drivers[1].cond, "[combat] on; off", "a fight drops them (state driver)")
