@@ -144,5 +144,69 @@ check(Q.Refresh(), "combat ends: picked again")
 eq(T.MacroText("quick:food", ns.Shared.lookup), "/use item:3771", "after combat: what's left")
 check(not Q.Refresh(), "same bags: nothing to apply")
 
+-- Quest item: the order --------------------------------------------------------------
+local qo = T.QuestOrder({
+    { id = 9, usable = true },                                   -- a bag quest item
+    { id = 7, quest = true, complete = true, dist = 10 },         -- finished, near
+    { id = 5, quest = true, dist = 900 },                         -- unfinished, far
+    { id = 3, quest = true, dist = 100 },                         -- unfinished, near
+    { id = 4, quest = true },                                     -- unfinished, another map
+    { id = 8, usable = false },                                   -- the game says no
+})
+eq(table.concat(qo, ","), "3,5,4,7,9", "quest item: unfinished nearest first, finished, then the bags")
+eq(table.concat(T.QuestOrder({ { id = 3, usable = true }, { id = 3, quest = true, dist = 5 } }), ","), "3", "one item twice: once")
+eq(#T.QuestOrder({}), 0, "no quest item: none")
+eq(T.QuickMacro("quest", { 3, 5 }), "/use item:3", "quest item: the first one")
+eq(T.QuickMacro("quest", {}), nil, "no quest item: no macro")
+check(T.QUICK_BY_KEY.quest ~= nil, "Quick use offers the quest item")
+
+-- Quest item: from the quest log and the bags ----------------------------------------
+local quests = {}       -- { questID, item, dist (nil: another map), complete, showComplete }
+C_QuestLog = {
+    GetNumQuestLogEntries = function() return #quests + 1 end,
+    GetInfo = function(i)
+        if i == 1 then return { isHeader = true } end
+        local q = quests[i - 1]
+        return q and { questID = q.questID }
+    end,
+    IsComplete = function(id) for _, q in ipairs(quests) do if q.questID == id then return q.complete end end end,
+    GetDistanceSqToQuest = function(id)
+        for _, q in ipairs(quests) do if q.questID == id then return q.dist or 0, q.dist ~= nil end end
+    end,
+}
+GetQuestLogSpecialItemInfo = function(i)
+    local q = quests[i - 1]
+    if not (q and q.item) then return nil end
+    return "|cffffffff|Hitem:" .. q.item .. "::::::::|h[x]|h|r", "icon", 1, q.showComplete
+end
+info[5455] = { name = "Divined Scroll", classID = 12, subclass = 0, spell = "Read" }
+info[5456] = { name = "Quest Note", classID = 12, subclass = 0 }                  -- no use
+quests = { { questID = 100, item = 6000, dist = 2500 }, { questID = 101 }, { questID = 102, item = 6001, dist = 400 },
+    { questID = 103, item = 6002, dist = 10, complete = true } }
+bags = { 3771, 5455, 5456 }
+applied = 0
+check(Q.Refresh(), "quest items: a new pick")
+eq(table.concat(Q.Picks("quest"), ","), "6001,6000,5455", "the nearest quest's item, then the bags (finished one hidden)")
+eq(T.MacroText("quick:quest", ns.Shared.lookup), "/use item:6001", "quest item macro")
+quests[4].showComplete = true
+check(not Q.RefreshQuest(), "a finished quest's item shown: the first stays")
+eq(table.concat(Q.Picks("quest"), ","), "6001,6000,6002,5455", "finished but shown: after the unfinished")
+quests[1].dist = 100
+applied = 0
+check(Q.RefreshQuest(), "moved: another quest nearest")
+eq(applied, 1, "new quest item: binders applied")
+eq(T.MacroText("quick:quest", ns.Shared.lookup), "/use item:6000", "the nearer quest's item")
+check(not Q.RefreshQuest(), "nothing moved: nothing applied")
+combat = true
+quests[3].dist = 1
+check(not Q.RefreshQuest(), "in combat: the last pick")
+eq(T.MacroText("quick:quest", ns.Shared.lookup), "/use item:6000", "in combat: the quest item stays")
+combat = false
+quests = {}
+bags = { 3771 }
+check(Q.Refresh(), "quests done: picked again")
+eq(T.MacroText("quick:quest", ns.Shared.lookup), nil, "no quest item: nothing")
+eq(select(1, Q.Look("quest")), "No quest item", "no quest item: quiet")
+
 io.write(("%d checks, %d failures\n"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

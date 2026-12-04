@@ -725,6 +725,8 @@ T.QUICK = {
     { key = "pet", label = "Random pet", icon = I .. "INV_Box_PetCarrier_01", run = "C_PetJournal.SummonRandomPet(false)" },
     -- (the best pole from the bags, or back to your weapons: MimezuFishing's macro, Quick.lua)
     { key = "fish", label = "Fishing pole", icon = I .. "INV_Fishingpole_02", swap = true, none = "No fishing pole" },
+    -- (the item of the quest you're at: T.QuestOrder, Quick.lua)
+    { key = "quest", label = "Quest item", icon = I .. "INV_Misc_Note_01", none = "No quest item" },
 }
 T.QUICK_BY_KEY = {}
 for _, q in ipairs(T.QUICK) do T.QUICK_BY_KEY[q.key] = q end
@@ -794,6 +796,34 @@ function T.QuickOrder(key, items, level)
     return ids
 end
 
+--[[ The quest item to use, best first: { id, ... }. items: { id, quest (a
+quest log item, not just a bag one), dist (yards squared to its quest; nil:
+not on this map), complete, usable (false: the game says no) }. Quest log
+items first, unfinished before finished, the nearest first; then quest items
+from the bags that have a use. ]]
+function T.QuestOrder(items)
+    local list = {}
+    for _, item in ipairs(items) do
+        if item.id and item.usable ~= false then list[#list + 1] = item end
+    end
+    local function Rank(item)
+        if not item.quest then return 4 end
+        return (item.complete and 2 or 0) + (item.dist and 0 or 1)
+    end
+    table.sort(list, function(a, b)
+        local ra, rb = Rank(a), Rank(b)
+        if ra ~= rb then return ra < rb end
+        if a.dist and b.dist and a.dist ~= b.dist then return a.dist < b.dist end
+        return a.id < b.id
+    end)
+    -- (one item, two quests or also in the bags: its best place counts)
+    local ids, seen = {}, {}
+    for _, item in ipairs(list) do
+        if not seen[item.id] then seen[item.id] = true; ids[#ids + 1] = item.id end
+    end
+    return ids
+end
+
 --[[ The macro for a Quick use key, from its picked items (best first), or nil.
 Food and drink: the best one (they can't be used in combat, and the pick is
 redone as soon as the bags change). Potions: the best and up to two more, all
@@ -806,7 +836,7 @@ function T.QuickMacro(key, ids)
     if q.run then return "/run " .. q.run end
     if q.swap then return nil end   -- (Quick.lua: Q.Macro)
     if not (ids and ids[1]) then return nil end
-    if key == "food" or key == "drink" then return "/use item:" .. ids[1] end
+    if key == "food" or key == "drink" or key == "quest" then return "/use item:" .. ids[1] end
     local stone = T.HEALTHSTONES[ids[1]] == true
     local lines = {}
     for _, id in ipairs(ids) do

@@ -16,6 +16,7 @@ C_Map
 C_MountJournal
 C_NamePlate
 C_PetJournal
+C_QuestLog
 C_Secrets
 C_SettingsUtil
 C_Spell
