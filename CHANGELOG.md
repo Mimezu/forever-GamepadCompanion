@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.95.0 (2026-12-04)
+
+- Quick use: **Quest item**, for any pad button, zone, gesture or bar slot. It uses the item of the quest you're at: the quest tracker's item for the nearest unfinished quest (checked as you move), else a quest item in your bags that has a use. In combat the last pick stays
+
 ## 0.94.3 (2026-12-03)
 
 - Loot rolls: the card shows where the roll frames were. At Place "Rolls" it sat on the roll box, which the game clears as the last roll ends, so it was drawn nowhere (and in Preview)
