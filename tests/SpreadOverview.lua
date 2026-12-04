@@ -89,7 +89,10 @@ assert(overview.strata == "LOW", "Cinematic integration must preserve spellbook 
 -- rejected writes, and drag-out must preserve actions and never write in combat.
 local storage, cursor, combat, rejected = {}, nil, false, false
 InCombatLockdown = function() return combat end
-GetActionInfo = function(slot) local a = storage[slot]; if a then return a.kind, a.id end end
+GetActionInfo = function(slot) local a = storage[slot]; if a then return a.kind, a.id, a.subType end end
+local macros = {}
+GetActionText = function(slot) local a = storage[slot]; return a and a.text end
+GetMacroIndexByName = function(name) return macros[name] or 0 end
 GetCursorInfo = function() if cursor then return cursor.kind, cursor.id, nil, cursor.kind == "spell" and cursor.id end end
 ClearCursor = function() cursor = nil end
 C_Spell.PickupSpell = function(id) cursor = { kind = "spell", id = id } end
@@ -123,6 +126,41 @@ assert(not storage[265] and cursor.id == 121)
 cursor = { kind = "flyout", id = 2 }
 target.scripts.OnReceiveDrag(target)
 assert(not storage[265] and cursor.kind == "flyout", "unsupported cursor must be preserved")
+-- A drag from one slot onto another swaps the two; a click drop keeps the
+-- replaced action on the cursor (Blizzard's way)
+cursor = nil
+local other = formRows[1].buttons[2]
+storage[265], storage[266] = { kind = "spell", id = 5 }, { kind = "spell", id = 6 }
+other.scripts.OnDragStart(other)
+assert(cursor.id == 6 and not storage[266])
+target.scripts.OnReceiveDrag(target)
+assert(storage[265].id == 6 and storage[266].id == 5 and not cursor, "a drag onto another slot swaps the two")
+other.scripts.OnDragStart(other)
+target.scripts.OnReceiveDrag(target)
+assert(storage[265].id == 5 and storage[266].id == 6 and not cursor, "and back")
+target.scripts.OnDragStart(target)
+other.scripts.OnClick(other)
+assert(storage[266].id == 5 and cursor.id == 6 and not storage[265], "a click drop keeps the replaced action on the cursor")
+target.scripts.OnClick(target)
+assert(storage[265].id == 6 and not cursor, "into an empty slot: nothing left on the cursor")
+other.scripts.OnDragStart(other)
+cursor = nil                                   -- (let go elsewhere: the game says the cursor changed)
+for _, f in ipairs(frames) do if f.scripts.OnEvent then f.scripts.OnEvent(f, "CURSOR_CHANGED") end end
+cursor = { kind = "spell", id = 7 }
+target.scripts.OnReceiveDrag(target)
+assert(storage[265].id == 7 and cursor.id == 6 and not storage[266], "a drag from the spellbook: no swap with an old slot")
+-- A macro that casts a spell reports the spell: it comes back by its name
+cursor, storage[265] = nil, nil
+storage[266] = { kind = "macro", id = 9001, subType = "spell", text = "Heal me" }
+macros["Heal me"] = 7
+cursor = { kind = "spell", id = 5 }
+other.scripts.OnClick(other)
+assert(storage[266].id == 5 and cursor.kind == "macro" and cursor.id == 7, "the replaced macro on the cursor, not another")
+storage[266] = { kind = "macro", id = 9001, subType = "item", text = "Gone" }
+cursor = { kind = "spell", id = 5 }
+other.scripts.OnClick(other)
+assert(storage[266].kind == "macro" and cursor.id == 5, "a macro that can't be found again: left alone")
+cursor = nil
 form, active = 2, 265
 ns.UpdateSpreadOverview({ enabled = true, spread = true, page = 2 })
 assert(formRows[1].label.text == "Cat Form  (active)" and formRows[3].label.text == "Bear Form")

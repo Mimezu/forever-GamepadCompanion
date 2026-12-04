@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.95.1 (2026-12-04)
+
+- Controller and Bars: drag a slot onto another and the two swap. Picked up and put on a full slot, the action that was there goes on your cursor, as on Blizzard's bars
+- Fixed: a replaced macro that casts a spell or uses an item (Quick use, Halo, most macros) was lost instead of landing on the cursor
+
 ## 0.95.0 (2026-12-04)
 
 - Quick use: **Quest item**, for any pad button, zone, gesture or bar slot. It uses the item of the quest you're at: the quest tracker's item for the nearest unfinished quest (checked as you move), else a quest item in your bags that has a use. In combat the last pick stays

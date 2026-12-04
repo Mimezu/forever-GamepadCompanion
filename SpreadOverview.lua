@@ -49,6 +49,7 @@ local function Error(message)
 end
 
 local function Pickup(kind, id)
+    if id == nil then return nil end
     if kind == "spell" then return (C_Spell and C_Spell.PickupSpell) or PickupSpell, id end
     if kind == "item" then return (C_Item and C_Item.PickupItem) or PickupItem, id end
     if kind == "macro" then return PickupMacro, id end
@@ -60,13 +61,33 @@ local function Editable(slot)
     return true
 end
 
-local function Receive(button)
+-- A slot's action as Pickup wants it. A macro that resolves to a spell or an
+-- item reports that id, not the macro's index (subType "spell" / "item"):
+-- its index then comes from its name, the slot's text
+local function SlotAction(slot)
+    local kind, id, subType = GetActionInfo(slot)
+    if kind == "macro" and (subType == "spell" or subType == "item") then
+        local name = GetActionText and GetActionText(slot)
+        local index = type(name) == "string" and name ~= "" and GetMacroIndexByName and GetMacroIndexByName(name)
+        return kind, (type(index) == "number" and index > 0) and index or nil
+    end
+    return kind, id
+end
+
+local dragFrom             -- the slot a drag began on: a drop on another slot swaps the two
+
+-- Drop the cursor's action on a slot. The action it replaces stays on the
+-- cursor, as on Blizzard's bars; at the end of a drag from another slot
+-- (swap) it goes back to that slot instead
+local function Receive(button, swap)
+    local from = swap and dragFrom or nil
+    dragFrom = nil
     if not Editable(button.slot) or not GetCursorInfo then return end
     local kind, id, _, spellID = GetCursorInfo()
     if not kind then return end
     local pick, incoming = Pickup(kind, kind == "spell" and spellID or id)
     if not pick or not incoming then Error("Spell, item or macro only"); return end
-    local oldKind, oldID = GetActionInfo(button.slot)
+    local oldKind, oldID = SlotAction(button.slot)
     local oldPick, oldArg = Pickup(oldKind, oldID)
     if oldKind and not oldPick then Error("Move this action in Blizzard's editor"); return end
     local changed = false
@@ -88,7 +109,7 @@ local function Receive(button)
         if changed then
             ClearCursor()
             local restored = pcall(function() oldPick(oldArg); PlaceAction(button.slot) end)
-            local restoredKind, restoredID = GetActionInfo(button.slot)
+            local restoredKind, restoredID = SlotAction(button.slot)
             if not restored or restoredKind ~= oldKind or restoredID ~= oldID then
                 Error("Drop failed · old action on cursor")
                 return
@@ -100,7 +121,24 @@ local function Receive(button)
     end
     -- Keep the replaced action on the cursor, like a normal action-bar swap.
     if oldPick then pcall(oldPick, oldArg) end
+    -- (a drag from another slot, now empty: the replaced action goes there)
+    if from and from ~= button.slot and oldPick and GetCursorInfo() and not GetActionInfo(from) then
+        pcall(PlaceAction, from)
+    end
     if ns.Refresh then ns.Refresh() end
+end
+
+-- A drag began on this slot (its action is on the cursor); the cursor let go
+-- elsewhere: no swap left to make
+local cursorWatch
+local function DragFrom(slot)
+    dragFrom = slot
+    if cursorWatch then return end
+    cursorWatch = CreateFrame("Frame")
+    if cursorWatch.RegisterEvent then pcall(cursorWatch.RegisterEvent, cursorWatch, "CURSOR_CHANGED") end
+    cursorWatch:SetScript("OnEvent", function()
+        if not (GetCursorInfo and GetCursorInfo()) then dragFrom = nil end
+    end)
 end
 
 -- The normal pages precede the fixed-size stance groups. Validate every slot
@@ -212,12 +250,12 @@ local function Row(index)
         hover:SetAtlas("gamepad-actionbar-" .. shape .. "slot-border-hover")
         button:RegisterForDrag("LeftButton")
         button:RegisterForClicks("LeftButtonUp")
-        button:SetScript("OnReceiveDrag", Receive)
-        button:SetScript("OnClick", Receive)
+        button:SetScript("OnReceiveDrag", function(self) Receive(self, true) end)
+        button:SetScript("OnClick", function(self) Receive(self) end)
         button:SetScript("OnDragStart", function(self)
             if Editable(self.slot) and not GetCursorInfo() then
                 local ok = pcall(PickupAction, self.slot)
-                if not ok then Error("Action not moved") end
+                if not ok then Error("Action not moved") elseif GetCursorInfo() then DragFrom(self.slot) end
                 if ns.Refresh then ns.Refresh() end
             end
         end)
@@ -300,3 +338,4 @@ end
 ns.DiscoverFormStorage = Discover
 -- Shared with the Controller page
 ns.GamepadSlotDrop, ns.GamepadSlotEditable, ns.GamepadEmptyAtlas = Receive, Editable, EmptyAtlas
+ns.GamepadSlotDragFrom = DragFrom

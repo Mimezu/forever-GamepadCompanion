@@ -202,7 +202,7 @@ local function Target()
                     ns.SlotMacros.SweepSoon()
                 end
             end,
-            drop = function(l) local storage = Storage(l, selected.slot); if storage then ns.GamepadSlotDrop({ slot = storage }) end end,
+            drop = function(l, swap) local storage = Storage(l, selected.slot); if storage then ns.GamepadSlotDrop({ slot = storage }, swap) end end,
             editable = function(l) return not InCombat() and Storage(l, selected.slot) ~= nil end,
         }
     end
@@ -293,10 +293,11 @@ end
 local function HasCursor() return GetCursorInfo and GetCursorInfo() ~= nil end
 
 -- Drop what the cursor holds on the selected target, on the layer shown
-local function DropOnTarget()
+-- (swap: a drag from another slot ends here, the replaced action goes there)
+local function DropOnTarget(swap)
     local target = Target()
     if not (target and HasCursor() and target.editable(EditLayer())) then return false end
-    target.drop(EditLayer())
+    target.drop(EditLayer(), swap)
     Refresh()
     return true
 end
@@ -345,15 +346,16 @@ local function SlotButton(info)
     b.info = info
     b:RegisterForDrag("LeftButton")
     b:RegisterForClicks("LeftButtonUp")
-    local function PickAndDrop()
+    local function PickAndDrop(swap)
         selected = { kind = "slot", slot = info.slot }
-        if not DropOnTarget() then Refresh() end
+        if not DropOnTarget(swap) then Refresh() end
     end
-    b:SetScript("OnClick", PickAndDrop)
-    b:SetScript("OnReceiveDrag", PickAndDrop)
+    b:SetScript("OnClick", function() PickAndDrop() end)
+    b:SetScript("OnReceiveDrag", function() PickAndDrop(true) end)
     b:SetScript("OnDragStart", function(self)
         if self.storage and ns.GamepadSlotEditable and ns.GamepadSlotEditable(self.storage) and not HasCursor() then
             Call(PickupAction, self.storage)
+            if HasCursor() and ns.GamepadSlotDragFrom then ns.GamepadSlotDragFrom(self.storage) end
             Refresh()
         end
     end)
@@ -554,7 +556,7 @@ local function BuildEditor(card)
     hover:SetColorTexture(1, 0.78, 0.3, 0.2)
     ed.icon:RegisterForClicks("LeftButtonUp")
     ed.icon:SetScript("OnClick", function() if not DropOnTarget() then OpenPicker() end end)
-    ed.icon:SetScript("OnReceiveDrag", DropOnTarget)
+    ed.icon:SetScript("OnReceiveDrag", function() DropOnTarget() end)
     S.Tooltip(ed.icon, "Choose", "Or drop a spell, item or macro")
     ed.icon:SetScript("OnEnter", S.ShowTooltip)
     ed.icon:SetScript("OnLeave", S.HideTooltip)

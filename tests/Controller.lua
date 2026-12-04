@@ -405,6 +405,21 @@ eq(cursor, 133, "pick up puts the action on the cursor")
 eq(actions[128], nil, "slot emptied")
 ui.slots[1].scripts.OnClick(ui.slots[1])
 eq(actions[128] and actions[128].id, 133, "clicking with an action drops it")
+-- A drag onto another slot swaps the two; a pick-up put down keeps the replaced one on the cursor
+actions[129] = { kind = "spell", id = 116, texture = 135846 }
+ui.slots[1].scripts.OnDragStart(ui.slots[1])
+ui.slots[2].scripts.OnReceiveDrag(ui.slots[2])
+eq(actions[129] and actions[129].id, 133, "drag: the dragged action on the slot")
+eq(actions[128] and actions[128].id, 116, "drag: the replaced action where the drag began")
+eq(cursor, nil, "drag: nothing left on the cursor")
+ui.slots[1].scripts.OnDragStart(ui.slots[1])
+ui.slots[2].scripts.OnClick(ui.slots[2])
+eq(actions[129] and actions[129].id, 116, "put down: on the slot")
+eq(cursor, 133, "put down: the replaced action on the cursor")
+ui.slots[1].scripts.OnClick(ui.slots[1])
+eq(actions[128] and actions[128].id, 133, "put down again: on the empty slot")
+eq(cursor, nil, "put down again: cursor empty")
+actions[129] = nil
 
 -- The picker on a bar slot: every kind but Blizzard bindings (they need a key)
 do
