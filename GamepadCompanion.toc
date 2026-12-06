@@ -2,7 +2,7 @@
 ## Title: Gamepad Companion
 ## Notes: Bind every pad button, touchpad zones and controller bar layout for Forever's gamepad UI.
 ## Author: Mimezu
-## Version: 0.95.4
+## Version: 0.96.0
 ## X-GamepadCompanion-Client: Forever
 ## SavedVariables: GamepadCompanionDB, GamepadCompanionEditModeDB, GamepadCompanionFormNames, GamepadCompanionTouchDB, GamepadCompanionHapticsDB, GamepadCompanionTraceDB
 ## SavedVariablesPerCharacter: GamepadCompanionCharDB, GamepadCompanionRanksDB
@@ -80,6 +80,7 @@ GearSets.lua
 FlightList.lua
 FlightCard.lua
 AutorunTurn.lua
+LazyHand.lua
 ControllerModel.lua
 Touchpad.lua
 Keys.lua

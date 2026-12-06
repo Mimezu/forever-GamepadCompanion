@@ -30,7 +30,7 @@ local function Pct(v) return floor((v or 0) * 100 + 0.5) .. "%" end
 pg.GAP = 10
 pg.COLUMNS = {
     { { "helper", 190 }, { "range", 190 }, { "timing", 196 } },
-    { { "base", 320 }, { "triggers", 110 }, { "camera", 110 } },
+    { { "base", 320 }, { "triggers", 110 }, { "camera", 138 } },
     { { "fishing", 190 }, { "nodes", 140 }, { "bags", 110 } },
 }
 -- key -> { x, y, w, h }
@@ -417,7 +417,7 @@ local function BuildBase(frame)
 end
 
 ---------------------------------------------------------------------------
--- Camera: autorun counts as moving for Turn Player with Camera
+-- Camera: autorun counts as moving for Turn Player with Camera; Lazy one hand (LazyHand.lua)
 ---------------------------------------------------------------------------
 local function BuildCamera(frame)
     local AT = ns.AutorunTurn
@@ -444,6 +444,17 @@ local function BuildCamera(frame)
         S.Tooltip(frame, "Low camera", "Changes game camera settings")
         pg.cameraFraming = frame
         pg.refresh[#pg.refresh + 1] = function() frame:SetChecked(CP.Enabled()) end
+    end
+    local LH = ns.LazyHand
+    if LH then
+        local lazy = S.NewCheck(card, "Lazy one hand", 12, -94, function(self)
+            local result = LH.Set(self:GetChecked() == true)
+            if result == "later" then Say("After combat") end
+        end, COL - 60)
+        S.Tooltip(lazy, "Lazy one hand", "Right stick moves, camera follows")
+        pg.lazyHand = lazy
+        pg.refresh[#pg.refresh + 1] = function() lazy:SetChecked(LH.Wanted()) end
+        if LH.OnChange then LH.OnChange(function() if pg.built then lazy:SetChecked(LH.Wanted()) end end) end
     end
 end
 

@@ -117,7 +117,11 @@ local function MappedSticks()
     local ok, st = pcall(P.GetDeviceMappedState, P.GetActiveDeviceID())
     local s = ok and type(st) == "table" and st.sticks
     if not s or not s[1] or not s[2] then return nil end
-    return s[1].x or 0, s[1].y or 0, s[2].x or 0
+    -- (Lazy one hand: the move stick is the right one, the camera's the left)
+    local LH = ns.LazyHand
+    local move, cam = s[1], s[2]
+    if LH and LH.SticksSwapped() then move, cam = s[2], s[1] end
+    return move.x or 0, move.y or 0, cam.x or 0
 end
 
 local function FaceLimit()

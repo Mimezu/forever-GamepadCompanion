@@ -418,7 +418,9 @@ zoomer:SetScript("OnUpdate", function(self, dt)
     if not zooming then return end
     local P = C_GamePad
     local st = P and P.GetDeviceMappedState and Call(P.GetDeviceMappedState, Call(P.GetActiveDeviceID))
-    local right = type(st) == "table" and type(st.sticks) == "table" and st.sticks[2]
+    -- (the camera's stick: the left one with Lazy one hand)
+    local camStick = ns.LazyHand and ns.LazyHand.CameraStick() or 2
+    local right = type(st) == "table" and type(st.sticks) == "table" and st.sticks[camStick]
     local step = PB.ZoomStep(type(right) == "table" and right.y, dt)
     if step < 0 and CameraZoomIn then CameraZoomIn(-step)
     elseif step > 0 and CameraZoomOut then CameraZoomOut(step) end

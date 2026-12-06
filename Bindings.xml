@@ -5,4 +5,7 @@
 	<Binding name="GAMEPADCOMPANION_HUSH" category="BINDING_CATEGORY_GAMEPADCOMPANION">
 		GamepadCompanion_Hush()
 	</Binding>
+	<Binding name="GAMEPADCOMPANION_LAZYHAND" category="BINDING_CATEGORY_GAMEPADCOMPANION">
+		GamepadCompanion_LazyHand()
+	</Binding>
 </Bindings>

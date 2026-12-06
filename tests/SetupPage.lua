@@ -195,6 +195,7 @@ ns.MiningCard = { Enabled = function() return true end, SetEnabled = function() 
 assert(loadfile(root .. "/NodeSense.lua"))("GamepadCompanion", ns)
 local at, set = Switch(); ns.AutorunTurn = { Enabled = at, SetEnabled = set, CVAR = "x", MOVING = "1" }
 local cp, cps = Switch(); ns.CameraPitch = { Enabled = cp, SetEnabled = cps }
+local lh, lhs = Switch(); ns.LazyHand = { Wanted = lh, Set = function(v) lhs(v); return v end }
 local bg, bgs = Switch(); ns.BagGrid = { Enabled = bg, SetEnabled = bgs }
 local fl, fls = Switch(); local fn, fns = Switch()
 ns.FlightList = { Enabled = fl, SetEnabled = fls, NoteOn = fn, SetNote = fns }
@@ -247,7 +248,7 @@ for key, title in pairs(TITLES) do
     assert(card.width == r.w and card.height == r.h, title .. ": its layout size")
 end
 for _, label in ipairs({ "Link", "HD", "Without gamepad mode", "Open", "Left", "Right", "Low battery", "Learned ›",
-    "Brightness", "Resting", "Autorun turns too", "Low camera", "R2 casts", "L2 lure", "Cast ring", "Mining",
+    "Brightness", "Resting", "Autorun turns too", "Low camera", "Lazy one hand", "R2 casts", "L2 lure", "Cast ring", "Mining",
     "Name the arrows", "Ores", "Bag grid", "Flight list", "Quest note" }) do
     assert(count[label] == 1, label .. ": once on Setup (" .. tostring(count[label]) .. ")")
 end

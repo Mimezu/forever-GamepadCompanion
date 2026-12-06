@@ -757,6 +757,7 @@ local commandHelp = {
     "/gpc nodes  node names: the trace · forget",
     "/gpc on | off  my bar layout",
     "/gpc reset  both bar layouts",
+    "/gpc lazy on | off  Lazy one hand",
     "/gpc gamepad  Blizzard options",
     "/gpc edit  Edit Mode layout",
 }
@@ -765,6 +766,10 @@ SlashCmdList.GAMEPADCOMPANION = function(message)
     command = command:lower()
     if command == "hush" and ns.Hush then
         ns.Hush.Command(rest)
+        return
+    end
+    if command == "lazy" and ns.LazyHand then
+        ns.LazyHand.Command(rest)
         return
     end
     if command == "edit" and API.EditMode then

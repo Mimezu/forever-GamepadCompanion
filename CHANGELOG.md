@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.0 (2026-12-06)
+
+- **Lazy one hand** (Setup › Camera, a key under Key Bindings › Gamepad Companion, `/gpc lazy`): the right stick moves, the left one turns the camera, and the camera follows as you move (Blizzard's Follow camera). Off puts each setting back exactly as it was, also after a /reload or logout. In combat it waits for the fight's end
+- With it on, the node arrows and the L1 + R1 zoom read the camera on the left stick
+
 ## 0.95.4 (2026-12-06)
 
 - **/gpc trace** on | off: the probes (cursor and minimap hover lines, bag cursor log, pad bars' presses). Off by default
