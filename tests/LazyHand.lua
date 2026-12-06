@@ -30,6 +30,7 @@ local configs = {}            -- "v:p" -> config (as the game keeps it)
 local pad = { id = 1, vendorID = 1356, productID = 3302, labelStyle = "Shapes" }
 local frames, printed = {}, {}
 local applied, deleted = 0, 0
+local deleteBroken = false
 
 function InCombatLockdown() return combat end
 function print(text) printed[#printed + 1] = tostring(text) end
@@ -46,8 +47,22 @@ C_GamePad = {
     GetDeviceRawState = function() return pad and { vendorID = pad.vendorID, productID = pad.productID } or nil end,
     GetDeviceMappedState = function() return pad and { labelStyle = pad.labelStyle } or nil end,
     GetConfig = function(id) return Copy(configs[Key(id)]) end,
-    SetConfig = function(config) configs[Key(config.configID)] = Copy(config) end,
-    DeleteConfig = function(id) configs[Key(id)] = nil; deleted = deleted + 1 end,
+    -- (as the game does, seen 2026-12-06: a config set over one kept keeps the stick entries it
+    -- leaves out; only DeleteConfig clears them)
+    SetConfig = function(config)
+        local key = Key(config.configID)
+        local old, new = configs[key], Copy(config)
+        if old and type(old.stickConfigs) == "table" then
+            new.stickConfigs = new.stickConfigs or {}
+            for _, e in ipairs(old.stickConfigs) do
+                local there = false
+                for _, n in ipairs(new.stickConfigs) do if n.stick == e.stick then there = true end end
+                if not there then new.stickConfigs[#new.stickConfigs + 1] = Copy(e) end
+            end
+        end
+        configs[key] = new
+    end,
+    DeleteConfig = function(id) if not deleteBroken then configs[Key(id)] = nil end; deleted = deleted + 1 end,
     ApplyConfigs = function() applied = applied + 1 end,
 }
 function CreateFrame()
@@ -242,6 +257,48 @@ eq(cvars.GamepadCameraFollowOnStick, nil, "no CVar: not made")
 LH.Set(false)
 eq(cvars.GamepadCameraFollowOnStick, nil, "no CVar: still none")
 check(Same(configs["1356:3302"], TouchConfig()), "no CVar: sticks still back")
+
+---------------------------------------------------------------------------
+-- 0.96.0's off left the sticks swapped (SetConfig kept the entries): put back at login, and
+-- by the switch's off; never kept as "before" by the next on
+---------------------------------------------------------------------------
+do
+    local stub = TouchConfig()
+    C_GamePad.SetConfig(LH.SwapSticks(stub))
+    local gone = TouchConfig()
+    C_GamePad.SetConfig(gone)
+    check(LH.IsSwapped(configs["1356:3302"]), "the stub keeps left-out entries, as the game did")
+end
+check(LH.Leftover(configs["1356:3302"]), "a leftover swap is told")
+local own = TouchConfig()
+own.stickConfigs = { { stick = "Movement", axisX = "RStickX", axisY = "RStickY" }, { stick = "Camera", axisX = "LStickX", axisY = "LStickY" } }
+check(not LH.Leftover(own), "a swap of the player's own (other deadzones) is not a leftover")
+GamepadCompanionHapticsDB.lazyHand = {}       -- (the player's record: off)
+LH = Load()
+printed = {}
+Fire("PLAYER_ENTERING_WORLD")
+check(Same(configs["1356:3302"], TouchConfig()), "leftover at login: put back")
+check(printed[#printed]:find("Sticks back", 1, true) ~= nil, "leftover at login: says so")
+-- the switch's off puts a leftover back too
+C_GamePad.SetConfig(LH.SwapSticks(TouchConfig()))
+LH.Set(false)
+check(Same(configs["1356:3302"], TouchConfig()), "leftover: off puts it back")
+-- on over a leftover: the leftover is not what off brings back
+C_GamePad.SetConfig(LH.SwapSticks(TouchConfig()))
+LH.Set(true)
+check(LH.IsSwapped(configs["1356:3302"]), "on over a leftover: swapped")
+LH.Set(false)
+check(not LH.IsSwapped(configs["1356:3302"]), "on over a leftover, then off: not swapped")
+check(Same(configs["1356:3302"], TouchConfig()), "on over a leftover, then off: as before")
+-- a delete that doesn't take: the two entries written out on their own sticks
+LH.Set(true)
+deleteBroken = true
+LH.Set(false)
+deleteBroken = false
+check(not LH.IsSwapped(configs["1356:3302"]), "delete refused: not swapped anyway")
+eq(Entry(configs["1356:3302"], "Movement").axisX, "LStickX", "delete refused: moving on the left stick")
+eq(Entry(configs["1356:3302"], "Camera").axisX, "RStickX", "delete refused: the camera on the right stick")
+configs["1356:3302"] = TouchConfig()
 
 ---------------------------------------------------------------------------
 -- /gpc lazy

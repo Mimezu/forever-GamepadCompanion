@@ -84,6 +84,35 @@ function LH.UnswapSticks(config, before)
     return out
 end
 
+-- A copy of config with Movement and Camera written out on their own sticks (the fallback when
+-- the game keeps entries a config left out)
+function LH.PlainSticks(config)
+    if type(config) ~= "table" then return nil end
+    local out = Copy(config)
+    if type(out.stickConfigs) ~= "table" then out.stickConfigs = {} end
+    for _, role in ipairs(LH.ROLES) do
+        local i, e = Find(out.stickConfigs, role)
+        local plain = Copy(LH.DEFAULT_STICKS[role])
+        if e then e.axisX, e.axisY = plain.axisX, plain.axisY
+        else out.stickConfigs[#out.stickConfigs + 1] = plain end
+    end
+    return out
+end
+
+-- Whether config still has the swap this module writes (both entries exactly as made from the
+-- defaults): left over from an off that didn't take (0.96.0)
+function LH.Leftover(config)
+    if not LH.IsSwapped(config) then return false end
+    for _, role in ipairs(LH.ROLES) do
+        local _, e = Find(config.stickConfigs, role)
+        local want = Copy(LH.DEFAULT_STICKS[role])
+        want.axisX, want.axisY = LH.SWAP_AXES[role][1], LH.SWAP_AXES[role][2]
+        for k, v in pairs(want) do if e[k] ~= v then return false end end
+        for k in pairs(e) do if want[k] == nil then return false end end
+    end
+    return true
+end
+
 -- The button mappings as one string (two configs told apart)
 local function Signature(config)
     if type(config) ~= "table" or type(config.rawButtonMappings) ~= "table" then return "" end
@@ -179,9 +208,45 @@ local function SwapPad(keep)
     return { device = Copy(id), before = before, created = created, made = created and Copy(base) or nil }
 end
 
+-- The pad's config back as sticks.before says. Deleted, then set again: SetConfig alone keeps
+-- stick entries a config leaves out (seen in game 2026-12-06: off left the sticks swapped). Then
+-- checked; still swapped (and not swapped before): the two entries written out on their own sticks
+local function PutBack(device, sticks)
+    if not (C_GamePad and device) then return end
+    local plan, config = LH.RestorePlan(GetConfig(device), sticks)
+    if plan == "none" then return end
+    Call(C_GamePad.DeleteConfig, device)
+    ApplyConfigs()
+    if plan == "set" then
+        config.configID = Copy(device)
+        Call(C_GamePad.SetConfig, config)
+        ApplyConfigs()
+    end
+    local now = GetConfig(device)
+    if LH.IsSwapped(now) and not LH.IsSwapped(LH.UnswapSticks({}, sticks.before)) then
+        local plain = LH.PlainSticks(now)
+        plain.configID = Copy(device)
+        Call(C_GamePad.SetConfig, plain)
+        ApplyConfigs()
+    end
+end
+
+-- A swap left over while off (an off that didn't take, 0.96.0): put back, as from a config
+-- without its own Movement and Camera entries
+local function Repair()
+    local db = DB()
+    if db.on or db.want ~= nil or InCombat() then return false end
+    local id = DeviceID()
+    if not id or not LH.Leftover(GetConfig(id)) then return false end
+    PutBack(id, { device = id, before = { Movement = false, Camera = false, list = true } })
+    return true
+end
+LH.Repair = Repair
+
 local function TurnOn()
     local db = DB()
     if db.on then return end
+    Repair()   -- (a leftover swap is never kept as "before")
     local saved = { cvars = {} }
     -- (kept before anything is changed)
     for _, c in ipairs(LH.CVARS) do
@@ -201,17 +266,7 @@ local function TurnOff()
     local saved = db.saved or {}
     for name, value in pairs(saved.cvars or {}) do SetCV(name, value) end
     local s = saved.sticks
-    if s and s.device and C_GamePad then
-        local plan, config = LH.RestorePlan(GetConfig(s.device), s)
-        if plan == "delete" then
-            Call(C_GamePad.DeleteConfig, s.device)
-            ApplyConfigs()
-        elseif plan == "set" then
-            config.configID = Copy(s.device)
-            Call(C_GamePad.SetConfig, config)
-            ApplyConfigs()
-        end
-    end
+    if s and s.device then PutBack(s.device, s) end
     db.on, db.saved = nil, nil
 end
 
@@ -266,7 +321,7 @@ function LH.Set(on)
         return "later"
     end
     db.want = nil
-    if on then TurnOn() else TurnOff() end
+    if on then TurnOn() else TurnOff(); Repair() end
     Changed()
     return on
 end
@@ -310,4 +365,5 @@ waiter:SetScript("OnEvent", function(self, event)
         return
     end
     Reassert()
+    if Repair() then Say("Sticks back") end
 end)

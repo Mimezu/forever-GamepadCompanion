@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.96.1 (2026-12-06)
+
+- Fixed: Lazy one hand off left the sticks swapped. The pad's config is now cleared and set again, then checked. A swap left over from 0.96.0 is put back at login ("Sticks back")
+
 ## 0.96.0 (2026-12-06)
 
 - **Lazy one hand** (Setup › Camera, a key under Key Bindings › Gamepad Companion, `/gpc lazy`): the right stick moves, the left one turns the camera, and the camera follows as you move (Blizzard's Follow camera). Off puts each setting back exactly as it was, also after a /reload or logout. In combat it waits for the fight's end
