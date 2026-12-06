@@ -2317,12 +2317,17 @@ local function Build(frame, header)
     now:SetSize(LEFT_W - 134, 24)
     local nowTick = CreateFrame("Frame", nil, lb)
     local nowAcc = 0
+    local nr, ng, nb   -- (the colour as set: set again only when it changes)
     nowTick:SetScript("OnUpdate", function(_, elapsed)
         nowAcc = nowAcc + (elapsed or 0)
         if nowAcc < 0.05 then return end
         nowAcc = 0
         local r, g, b, on = H.LedNow()
-        if on then now:SetColorTexture(r, g, b, 1) else now:SetColorTexture(0.08, 0.08, 0.08, 1) end
+        if not on then r, g, b = 0.08, 0.08, 0.08 end
+        if r ~= nr or g ~= ng or b ~= nb then
+            nr, ng, nb = r, g, b
+            now:SetColorTexture(r, g, b, 1)
+        end
     end)
     S.Text(lb, "Resting light: Setup", 14, -80, LEFT_W - 28, 11, DIM)
     -- Sound: the link

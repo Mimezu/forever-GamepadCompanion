@@ -1017,10 +1017,15 @@ local function BuildTune(p)
         c.level = S.Text(cal, "", x, -218, cw, 12, YELLOW)
     end
     local rt = CreateFrame("Frame", nil, cal)
+    local levelShown = {}   -- (each side's text as set: set again only when it changes)
     rt:SetScript("OnUpdate", function()
+        local ramping = L.Ramping()
         for side = 1, 2 do
-            local c = calib[side]
-            c.level:SetText(L.Ramping() and L.ramp.side == side and string.format("Sending %.0f%%", L.ramp.level * 100) or "")
+            local text = ramping and L.ramp.side == side and string.format("Sending %.0f%%", L.ramp.level * 100) or ""
+            if levelShown[side] ~= text then
+                levelShown[side] = text
+                calib[side].level:SetText(text)
+            end
         end
     end)
     ui.refresh[#ui.refresh + 1] = function()
@@ -1204,11 +1209,13 @@ local function Build(frame, header)
     ui.meterL:SetSize(1, 8)
     ui.meterR:SetSize(1, 8)
     local meter = CreateFrame("Frame", nil, header)
+    local widthL, widthR   -- (as set: set again only when they change)
     meter:SetScript("OnUpdate", function()
         local o = H.out
         local l, r = H.driver:IsShown() and o.l or 0, H.driver:IsShown() and o.r or 0
-        ui.meterL:SetWidth(max(1, l * 80))
-        ui.meterR:SetWidth(max(1, r * 80))
+        local wl, wr = max(1, l * 80), max(1, r * 80)
+        if wl ~= widthL then widthL = wl; ui.meterL:SetWidth(wl) end
+        if wr ~= widthR then widthR = wr; ui.meterR:SetWidth(wr) end
     end)
 
     local tabs = {}

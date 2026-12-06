@@ -2174,14 +2174,15 @@ local function Poll()
     local warning = _G.LowHealthFrame
     local warned = warning and warning.IsShown and warning:IsShown()
     live.heart = (hp and hp < WhenOf("heartbeat", "below", 0.5)) or (not hp and warned) or false
-    if call(UnitIsDeadOrGhost, "player") then live.heart = false end
+    local dead = call(UnitIsDeadOrGhost, "player")   -- (asked once a tick)
+    if dead then live.heart = false end
     if live.heart then StartLive("heartbeat", Heartbeat) else H.Stop("live_heartbeat") end
     -- Water: bubbles while the breath runs
     if live.underwater then StartLive("underwater", BUBBLES) else H.Stop("live_underwater") end
     live.weather.underwater = live.underwater
     -- Weather: the zone's climate, outdoors, above water, alive
     local outdoors = not call(IsIndoors) and not swimming and not live.underwater
-        and not call(UnitIsDeadOrGhost, "player")
+        and not dead
     local brings, intensity = NONE, 0.5
     if outdoors then brings, intensity = L.Sky() end
     live.weatherIntensity = intensity

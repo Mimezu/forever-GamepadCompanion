@@ -337,12 +337,17 @@ local function BuildBase(frame)
     rim:SetColorTexture(0.68, 0.5, 0.26, 0.8)
     local tick = CreateFrame("Frame", nil, card)
     local tickAcc = 0
+    local sr, sg, sb   -- (the colour as set: set again only when it changes)
     tick:SetScript("OnUpdate", function(_, elapsed)
         tickAcc = tickAcc + (elapsed or 0)
         if tickAcc < 0.05 then return end
         tickAcc = 0
         local r, g, b, on = H.LedNow()
-        if on then swatch:SetColorTexture(r, g, b, 1) else swatch:SetColorTexture(0.08, 0.08, 0.08, 1) end
+        if not on then r, g, b = 0.08, 0.08, 0.08 end
+        if r ~= sr or g ~= sg or b ~= sb then
+            sr, sg, sb = r, g, b
+            swatch:SetColorTexture(r, g, b, 1)
+        end
     end)
     Choice(card, "", -100, -40, LT.BASE_MODES, function() return LT.Base().mode end, function(v)
         LT.Base().mode = v
