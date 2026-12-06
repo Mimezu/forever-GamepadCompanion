@@ -1056,3 +1056,11 @@ emoteFrame:SetScript("OnEvent", function(_, event, ...)
         end
     end
 end)
+
+-- A Feel switch (Profiles.lua): the triggers as the new profile says
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase ~= "switched" or not ns.Profiles.Touches(kind, "feel") then return end
+        C.Refresh()
+    end, 22)
+end

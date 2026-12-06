@@ -5,7 +5,9 @@
 -- character's profiles; at logout (a frame registered at PLAYER_LOGIN, after
 -- every module's own logout work) they are set back to nil, so only the
 -- profiles are saved. Only what this session pointed is ever cleared.
--- Switching a profile saves the choice and reloads.
+-- Switching a profile saves the choice and switches live (P.Switch): the
+-- modules hear it (P.OnSwitch) and read their settings again; a reload only
+-- when one of them could not.
 local ADDON, ns = ...
 local P = {}
 ns.Profiles = P
@@ -544,7 +546,7 @@ function P.Release()
 end
 
 ---------------------------------------------------------------------------
--- The menu's actions (each change of the profile in use reloads)
+-- The menu's actions (a change of the profile in use switches live)
 ---------------------------------------------------------------------------
 function P.Current(kind) return state.use and state.use[kind] end
 function P.Names(kind)
@@ -561,37 +563,98 @@ function P.InUse(kind, name)
 end
 
 -- (the game refuses ReloadUI from a pick made with the pad: not a hardware click,
--- ADDON_ACTION_BLOCKED, and the switch never applied. A popup's Reload button is one)
+-- ADDON_ACTION_BLOCKED. A StaticPopup of ours taints Blizzard's gamepad popup path
+-- (SetPreferredGamepadInteractTarget forbidden, 2026-12-06): no popup, no ReloadUI.
+-- The menu says "Reload to apply" and the player types /reload.)
 local function Reload()
+    state.needsReload = true
     if P.reload then return P.reload() end
-    local dialogs = _G.StaticPopupDialogs
-    if type(dialogs) == "table" and _G.StaticPopup_Show then
-        dialogs.GPC_PROFILE_RELOAD = dialogs.GPC_PROFILE_RELOAD or {
-            text = "Profile changed", button1 = "Reload", button2 = "Later",
-            OnAccept = function() ReloadUI() end,
-            timeout = 0, whileDead = true, hideOnEscape = true,
-        }
-        _G.StaticPopup_Show("GPC_PROFILE_RELOAD")
-    elseif ReloadUI then
-        ReloadUI()
-    end
 end
 
 local function Busy() return InCombatLockdown and InCombatLockdown() end
 
-function P.Use(kind, name)
-    if not (state.use and P.DB()[kind][name]) or Busy() then return false end
-    state.use[kind] = name
-    Reload()
+-- Who hears a switch: fn(phase, kind), phase "before" (the old tables still live: stop,
+-- give back) or "switched" (the new ones live: read again, apply); kind "controls",
+-- "feel" or "all". order: lower first (Feel's data 10, Feel 20, Controls' data 30,
+-- Controls 40, the window 90); the same order: as registered.
+local listeners = {}
+function P.OnSwitch(fn, order)
+    if type(fn) ~= "function" then return false end
+    listeners[#listeners + 1] = { fn = fn, order = tonumber(order) or 50, n = #listeners + 1 }
+    table.sort(listeners, function(a, b)
+        if a.order ~= b.order then return a.order < b.order end
+        return a.n < b.n
+    end)
     return true
 end
+
+-- A kind of switch touches this part
+function P.Touches(kind, part) return kind == part or kind == "all" end
+
+-- Every listener, each in its own pcall: ok, the failures ({ "error", ... })
+function P.Fire(phase, kind)
+    local failed = {}
+    for _, l in ipairs(listeners) do
+        local ok, err = pcall(l.fn, phase, kind)
+        if not ok then failed[#failed + 1] = tostring(err) end
+    end
+    if #failed > 0 then state.failures = failed end
+    return #failed == 0, failed
+end
+
+-- The live switch: the modules let go, the live places become the new tables, the
+-- modules read again. change(): between (nothing live: a profile replaced). true, needsReload
+local function Live(kind, change)
+    local okBefore = P.Fire("before", kind)
+    P.Release()
+    if change then change() end
+    P.Point(state.use)
+    local okAfter = P.Fire("switched", kind)
+    local needs = not (okBefore and okAfter)
+    if needs then Reload() end
+    return true, needs
+end
+
+-- Switch the profile in use: true, needsReload; "after combat" (queued); false (unknown)
+function P.Switch(kind, name)
+    if not (state.use and (kind == "controls" or kind == "feel") and P.DB()[kind][name]) then return false end
+    if not state.pointed then
+        state.use[kind] = name
+        Reload()
+        return true, true
+    end
+    if Busy() then
+        state.queued = state.queued or {}
+        state.queued[kind] = name
+        return "after combat"
+    end
+    if state.queued then state.queued[kind] = nil end
+    if state.use[kind] == name then return true, false end
+    return Live(kind, function() state.use[kind] = name end)
+end
+
+function P.Use(kind, name) return P.Switch(kind, name) end
+
+-- After the fight: the switches asked for in it
+function P.RunQueued()
+    local q = state.queued
+    if not q or Busy() then return false end
+    state.queued = nil
+    for _, kind in ipairs({ "controls", "feel" }) do
+        if q[kind] then P.Switch(kind, q[kind]) end
+    end
+    if P.onQueued then pcall(P.onQueued) end
+    return true
+end
+function P.Queued(kind) return state.queued and state.queued[kind] or nil end
 
 -- New: Recommended (Feel) or fresh (Controls), or a copy of a profile
 function P.New(kind, name, from)
     local p = P.DB()
     name = Free(kind, name)
     if from then
-        if from == P.Current(kind) then P.Release(); P.Point(state.use or {}) end
+        -- (the one in use: its live tables saved into it first; the same tables pointed again)
+        if from == P.Current(kind) and state.pointed then P.Release(); P.Point(state.use or {}) end
         p[kind][name] = Copy(p[kind][from])
     elseif kind == "feel" then
         p[kind][name] = P.Recommended(state.class)
@@ -622,17 +685,23 @@ function P.Delete(kind, name)
     return true
 end
 
--- Reset the one in use: Recommended (Feel), fresh (Controls)
+-- Reset the one in use: Recommended (Feel), fresh (Controls). true, needsReload
 function P.Reset(kind)
     local name = P.Current(kind)
     if not name or Busy() then return false end
     local p = P.DB()
-    P.Keep(kind, name, "reset")
-    state.pointed = false   -- (its live tables are dropped, not saved back)
-    if kind == "feel" then p.feel[name] = P.Recommended(state.class)
-    else p.controls[name] = { char = { version = 1 }, bars = Copy(p.before and p.before.bars) } end
-    Reload()
-    return true
+    local function Fresh()
+        P.Keep(kind, name, "reset")
+        if kind == "feel" then p.feel[name] = P.Recommended(state.class)
+        else p.controls[name] = { char = { version = 1 }, bars = Copy(p.before and p.before.bars) } end
+    end
+    if not state.pointed then
+        Fresh()
+        Reload()
+        return true, true
+    end
+    -- (kept as it was live: the modules let go, the tables saved, then replaced)
+    return Live(kind, Fresh)
 end
 
 -- New characters of this class start from it
@@ -648,20 +717,25 @@ function P.IsStart(kind)
     return state.class ~= nil and start[state.class] == P.Current(kind)
 end
 
--- Back to the account as it was before profiles (the Feel and bars in use)
+-- Back to the account as it was before profiles (the Feel and bars in use). true, needsReload
 function P.Restore()
     local p = P.DB()
     if not (p.before and state.use) or Busy() then return false end
-    P.Keep("feel", state.use.feel, "restored")
-    P.Keep("controls", state.use.controls, "restored")
-    state.pointed = false
-    local feel = Copy(p.before.feel) or {}
-    local old = p.feel[state.use.feel]
-    feel.vibration = old and old.vibration or {}
-    p.feel[state.use.feel] = feel
-    p.controls[state.use.controls].bars = Copy(p.before.bars)
-    Reload()
-    return true
+    local function Back()
+        P.Keep("feel", state.use.feel, "restored")
+        P.Keep("controls", state.use.controls, "restored")
+        local feel = Copy(p.before.feel) or {}
+        local old = p.feel[state.use.feel]
+        feel.vibration = old and old.vibration or {}
+        p.feel[state.use.feel] = feel
+        p.controls[state.use.controls].bars = Copy(p.before.bars)
+    end
+    if not state.pointed then
+        Back()
+        Reload()
+        return true, true
+    end
+    return Live("all", Back)
 end
 
 ---------------------------------------------------------------------------
@@ -845,6 +919,7 @@ end
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
+frame:RegisterEvent("PLAYER_REGEN_ENABLED")
 frame:SetScript("OnEvent", function(_, event, arg)
     if event == "ADDON_LOADED" and arg == ADDON then
         P.MarkNewInstall()
@@ -855,6 +930,8 @@ frame:SetScript("OnEvent", function(_, event, arg)
         local guid = UnitGUID and UnitGUID("player")
         local ok, err = pcall(P.Load, name, realm, class, guid)
         if not ok then state.note = "Profiles: off this session"; state.error = err end
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        if state.queued then P.RunQueued() end
     elseif event == "PLAYER_LOGIN" and not state.logout then
         -- (registered now, so it runs after every module's own logout work)
         state.logout = CreateFrame("Frame")

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.97.0 (2026-12-06)
+
+- Profiles switch live: picking a Controls or Feel profile applies at once, no reload. Bars, buttons, gestures, touchpad, feel, light and sounds follow. In combat the switch waits for the fight's end ("After combat").
+- Reset and Restore apply live too.
+- Fixed: the profile Reload popup made Blizzard's gamepad popup refuse the Interact target (SetPreferredGamepadInteractTarget forbidden). No popup now: if a part can't follow, the menu says "Reload to apply · /reload".
+
 ## 0.96.4 (2026-12-06)
 
 - Profiles are never lost. Delete, Reset and Restore keep a copy, and each profile in use keeps a daily copy. **Earlier copies** in the Controls and Feel menus brings one back under a new name.

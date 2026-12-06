@@ -488,3 +488,10 @@ if C_Timer and C_Timer.NewTicker then
         if want ~= applied or pending then PB.Apply() end
     end)
 end
+
+-- A Controls switch (Profiles.lua): the new profile's bars
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase == "switched" and ns.Profiles.Touches(kind, "controls") then PB.Apply() end
+    end, 45)
+end

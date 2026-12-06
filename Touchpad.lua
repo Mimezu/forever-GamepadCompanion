@@ -806,6 +806,63 @@ watcher:SetScript("OnUpdate", function(_, elapsed)
     UpdatePreview(x, y, now - movedAt < 1 or now - lastClick.at < 0.8)
 end)
 
+-- The character's touchpad (at load; a Controls switch, Profiles.lua: the new profile's,
+-- the controller's own state from the account)
+function Touch.Load()
+    -- Per character; the controller's own state (its config, the game's
+    -- touch settings Companion changed) is shared by all characters
+    local account = type(GamepadCompanionTouchDB) == "table" and GamepadCompanionTouchDB or {}
+    local char = ns.Shared.CharDB()
+    local raw = type(char.touch) == "table" and char.touch or T.Copy(account)
+    settings = T.Normalize(raw)
+    -- (Blizzard functions on zones, from before: cleared, with a word)
+    local cleared = 0
+    for _, set in pairs(settings.actions or {}) do
+        for _, layer in pairs(set) do
+            if type(layer) == "table" then
+                for zone, action in pairs(layer) do
+                    if T.BindingOf(action) then layer[zone] = "none"; cleared = cleared + 1 end
+                end
+            end
+        end
+    end
+    for _, layer in pairs(settings.touchActions or {}) do
+        for zone, action in pairs(layer) do
+            if T.BindingOf(action) then layer[zone] = "none"; cleared = cleared + 1 end
+        end
+    end
+    if cleared > 0 then Say("Focus UI and Radial now go on buttons, not touchpad zones") end
+    for _, key in ipairs(T.DEVICE_FIELDS) do settings[key] = T.Copy(account[key]) end
+    if type(settings.split) ~= "table" then settings.split = {} end
+    char.touch = settings
+    GamepadCompanionTouchDB = account
+    loaded = true
+    if settings.chordSaved then Touch.RestoreChord() end
+end
+
+-- The controller's own state back to the account (logout; before a Controls switch)
+function Touch.SaveDevice()
+    if not loaded or type(GamepadCompanionTouchDB) ~= "table" then return end
+    for _, key in ipairs(T.DEVICE_FIELDS) do GamepadCompanionTouchDB[key] = T.Copy(settings[key]) end
+end
+
+-- A Controls switch: an older version's lent modifier given back and the device state kept
+-- while the old table is live; the new profile's read and applied after
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if not (loaded and ns.Profiles.Touches(kind, "controls")) then return end
+        if phase == "before" then
+            if chordLent or settings.chordSaved then Touch.RestoreChord() end
+            Touch.SaveDevice()
+            return
+        end
+        Touch.Load()
+        Touch.RefreshPreview()
+        Touch.Apply()
+        if Touch.Notify then Touch.Notify() end
+    end, 40)
+end
+
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
     "CVAR_UPDATE", "GAME_PAD_ACTIVE_CHANGED", "GAME_PAD_CONNECTED", "GAME_PAD_DISCONNECTED", "UPDATE_MACROS",
@@ -815,35 +872,7 @@ end
 events:SetScript("OnEvent", function(_, event, arg)
     if event == "ADDON_LOADED" then
         if arg ~= "GamepadCompanion" then return end
-        -- Per character; the controller's own state (its config, the game's
-        -- touch settings Companion changed) is shared by all characters
-        local account = type(GamepadCompanionTouchDB) == "table" and GamepadCompanionTouchDB or {}
-        local char = ns.Shared.CharDB()
-        local raw = type(char.touch) == "table" and char.touch or T.Copy(account)
-        settings = T.Normalize(raw)
-        -- (Blizzard functions on zones, from before: cleared, with a word)
-        local cleared = 0
-        for _, set in pairs(settings.actions or {}) do
-            for _, layer in pairs(set) do
-                if type(layer) == "table" then
-                    for zone, action in pairs(layer) do
-                        if T.BindingOf(action) then layer[zone] = "none"; cleared = cleared + 1 end
-                    end
-                end
-            end
-        end
-        for _, layer in pairs(settings.touchActions or {}) do
-            for zone, action in pairs(layer) do
-                if T.BindingOf(action) then layer[zone] = "none"; cleared = cleared + 1 end
-            end
-        end
-        if cleared > 0 then Say("Focus UI and Radial now go on buttons, not touchpad zones") end
-        for _, key in ipairs(T.DEVICE_FIELDS) do settings[key] = T.Copy(account[key]) end
-        if type(settings.split) ~= "table" then settings.split = {} end
-        char.touch = settings
-        GamepadCompanionTouchDB = account
-        loaded = true
-        if settings.chordSaved then Touch.RestoreChord() end
+        Touch.Load()
         return
     end
     if not loaded then return end
@@ -852,7 +881,7 @@ events:SetScript("OnEvent", function(_, event, arg)
         if chordLent or settings.chordSaved then Touch.RestoreChord() end
         BlockTouchCursor(false)
         TapToClick(false)
-        for _, key in ipairs(T.DEVICE_FIELDS) do GamepadCompanionTouchDB[key] = T.Copy(settings[key]) end
+        Touch.SaveDevice()
         return
     end
     if event == "PLAYER_REGEN_ENABLED" and not pending then return end

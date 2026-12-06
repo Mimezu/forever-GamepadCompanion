@@ -52,6 +52,8 @@ end
 H.Copy = Copy
 
 local checked   -- (the table last filled in: the mixer asks every frame)
+-- (a Feel switch: the same table, other values in it; filled in again)
+function H.Recheck() checked = nil end
 function H.DB()
     if type(GamepadCompanionHapticsDB) ~= "table" then GamepadCompanionHapticsDB = {} end
     local db = GamepadCompanionHapticsDB
@@ -886,4 +888,19 @@ function H.Simplify(points, tolerance)
     local list = {}
     for i = 1, #points do if keep[i] then list[#list + 1] = { points[i][1], points[i][2] } end end
     return list
+end
+
+-- A Feel switch (Profiles.lua): every voice stops before, the new profile's blanks
+-- take the defaults after
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if not ns.Profiles.Touches(kind, "feel") then return end
+        if phase == "before" then
+            H.Stop()
+            H.LightStop()
+        else
+            H.Recheck()
+            H.DB()
+        end
+    end, 10)
 end

@@ -798,6 +798,22 @@ function Keys.Blocked(addon, fn)
     SayStuck(tostring(addon))
 end
 
+-- The character's keys (at load; a Controls switch, Profiles.lua: the new profile's)
+function Keys.Load()
+    local char = Sh.CharDB()
+    settings = Keys.Normalize(char.keys)
+    char.keys = settings
+    loaded = true
+end
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase ~= "switched" or not ns.Profiles.Touches(kind, "controls") then return end
+        Keys.Load()
+        Keys.Apply()
+        Notify()
+    end, 40)
+end
+
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
     "UPDATE_MACROS", "SPELLS_CHANGED", "GAME_PAD_ACTIVE_CHANGED", "GAME_PAD_CONNECTED",
@@ -807,10 +823,7 @@ end
 events:SetScript("OnEvent", function(_, event, arg, msg)
     if event == "ADDON_LOADED" then
         if arg ~= "GamepadCompanion" then return end
-        local char = Sh.CharDB()
-        settings = Keys.Normalize(char.keys)
-        char.keys = settings
-        loaded = true
+        Keys.Load()
         return
     end
     if not loaded then return end

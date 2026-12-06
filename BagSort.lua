@@ -245,3 +245,10 @@ events:SetScript("OnEvent", function(_, event)
     if C_Timer and C_Timer.After then C_Timer.After(0, BS.Refresh) else BS.Refresh() end
     Watch()
 end)
+
+-- A Controls switch (Profiles.lua): the new profile's switch
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase == "switched" and ns.Profiles.Touches(kind, "controls") then BS.Refresh() end
+    end, 45)
+end

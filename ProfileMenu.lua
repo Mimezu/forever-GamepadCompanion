@@ -1,5 +1,5 @@
 -- The two profile chips in the window's footer (Profiles.lua): Controls and
--- Feel, each with its own menu: the profiles (pick: switch, reloads), New,
+-- Feel, each with its own menu: the profiles (pick: switch, live), New,
 -- Copy, Rename, For new <class>, Reset, Delete, Earlier copies, Share.
 local _, ns = ...
 local S, Shell, HUI, P = ns.OptionsSkin, ns.Shell, ns.HapticsUI, ns.Profiles
@@ -10,6 +10,13 @@ local KINDS = { { "controls", "Controls" }, { "feel", "Feel" } }
 local chips = {}
 
 local function Say(text, warn) Shell.SetStatus(warn and ("|cffff7a5c" .. text .. "|r") or text, true) end
+-- A live switch's word: Switched, After combat, or a reload when a part could not follow
+local function Said(ok, needs, done)
+    if ok == "after combat" then return Say("After combat") end
+    if not ok then return Say("Not in combat", true) end
+    if needs then return Say("Reload to apply · /reload", true) end
+    Say(done)
+end
 local function Trim(text) return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
 
 function M.Refresh()
@@ -52,7 +59,10 @@ function M.Open(kind, anchor)
     HUI.Popup(anchor, word, entries, "use:" .. current, function(key)
         local name = key:match("^use:(.+)$")
         if name then
-            if name ~= current and not P.Use(kind, name) then Say("Not in combat", true) end
+            if name ~= current then
+                local ok, needs = P.Switch(kind, name)
+                Said(ok, needs, "Switched")
+            end
         elseif key == "new" then
             HUI.TextWindow("New " .. word, P.Free(kind, word), function(text)
                 local made = P.New(kind, Trim(text) ~= "" and Trim(text) or word)
@@ -69,7 +79,9 @@ function M.Open(kind, anchor)
             Say(P.IsStart(kind) and ("New " .. ClassName() .. ": " .. current) or "")
         elseif key == "reset" then
             Confirm(anchor, kind == "feel" and "Back to Recommended?" or "Start empty?", "Reset", function()
-                if not P.Reset(kind) then Say("Not in combat", true) end
+                local ok, needs = P.Reset(kind)
+                Said(ok, needs, "Reset")
+                M.Refresh()
             end)
         elseif key == "delete" then
             local unused = {}
@@ -118,3 +130,8 @@ function M.Build(window, right)
 end
 
 M.chips = chips
+
+-- A switch (live, or after combat): the chips name the new profile
+if P and P.OnSwitch then
+    P.OnSwitch(function(phase) if phase == "switched" then M.Refresh() end end, 91)
+end

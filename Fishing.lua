@@ -334,7 +334,8 @@ end
 events:SetScript("OnEvent", function(_, event, unit, _, spellID)
     if event == "PLAYER_LOGIN" then
         loggedIn = true
-        lib.Attach(Sh.CharDB())
+        F.attached = Sh.CharDB()
+        lib.Attach(F.attached)
         lib.Remember()
         -- (the game's settings as they were before any fishing, whatever happened since; then
         -- fishing again only if a pole is in hand)
@@ -366,3 +367,20 @@ events:SetScript("OnEvent", function(_, event, unit, _, spellID)
         if unit == "player" and line then LineIn() end
     end
 end)
+
+-- A Controls switch (Profiles.lua): the weapons to go back to kept in the new profile's
+-- table (the hands are the character's, whichever profile), the old one let go
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase ~= "switched" or not loggedIn or not ns.Profiles.Touches(kind, "controls") then return end
+        local old, new = F.attached, Sh.CharDB()
+        if old == new then return end
+        if type(old) == "table" then
+            if new.fishingWeapons == nil and type(old.fishingWeapons) == "table" then new.fishingWeapons = old.fishingWeapons end
+            for i = #lib.stores, 1, -1 do if lib.stores[i] == old then table.remove(lib.stores, i) end end
+        end
+        F.attached = new
+        lib.Attach(new)
+        F.Apply()
+    end, 40)
+end

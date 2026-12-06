@@ -222,4 +222,11 @@ events:SetScript("OnEvent", function(_, event)
     end
 end)
 
+-- A Controls switch (Profiles.lua): R2 as the new profile says
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase == "switched" and ns.Profiles.Touches(kind, "controls") then M.Apply() end
+    end, 45)
+end
+
 return M

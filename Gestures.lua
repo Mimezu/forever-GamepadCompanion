@@ -86,6 +86,21 @@ Sh.Claim(bound, function()
     G.Apply()
 end)
 
+-- The character's gestures (at load; a Controls switch, Profiles.lua: the new profile's)
+function G.Load()
+    local char = Sh.CharDB()
+    settings = G.Normalize(char.gestures)
+    char.gestures = settings
+    loaded = true
+end
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase ~= "switched" or not ns.Profiles.Touches(kind, "controls") then return end
+        G.Load()
+        G.Apply()
+    end, 40)
+end
+
 local events = CreateFrame("Frame")
 for _, event in ipairs({ "ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED",
     "UPDATE_MACROS", "SPELLS_CHANGED" }) do
@@ -94,10 +109,7 @@ end
 events:SetScript("OnEvent", function(_, event, arg)
     if event == "ADDON_LOADED" then
         if arg ~= "GamepadCompanion" then return end
-        local char = Sh.CharDB()
-        settings = G.Normalize(char.gestures)
-        char.gestures = settings
-        loaded = true
+        G.Load()
         return
     end
     if not loaded then return end

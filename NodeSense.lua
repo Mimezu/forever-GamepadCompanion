@@ -973,3 +973,10 @@ do
         Line(("%.3f %s: %s cursor %s%s"):format(now, what, modes, x and ("%d,%d"):format(x, y) or "-", more), true)
     end
 end
+
+-- A Controls switch (Profiles.lua): the new profile's node choices worked out again
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase == "switched" and ns.Profiles.Touches(kind, "controls") then S.rev = S.rev + 1 end
+    end, 45)
+end

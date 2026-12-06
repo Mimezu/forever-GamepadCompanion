@@ -209,6 +209,8 @@ end
 -- Setup › Triggers' rules (TriggerRules.lua) into reactions, once
 ---------------------------------------------------------------------------
 local pointedRecommended   -- (the Recommended read again once the profile is pointed: FRESH's)
+-- (a Feel switch: read again for the new profile)
+function TS.Repoint() pointedRecommended = nil end
 local function Store()
     local P = ns.Profiles
     if not pointedRecommended and TS.kind and P and P.state and P.state.pointed then
@@ -608,4 +610,16 @@ function TS.SetChannel(id, ch, shape, follows, count)
             count = s and s.count and (count or "combo") or nil }
     end
     kind:Refresh(true)
+end
+
+-- A Feel switch (Profiles.lua): the new profile's Recommended, every kind of the stack
+-- resolved again, the triggers sent again
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase ~= "switched" or not ns.Profiles.Touches(kind, "feel") then return end
+        TS.Repoint()
+        Store()
+        if ns.Stack and ns.Stack.Refresh then ns.Stack.Refresh(true) end
+        TS.LinkChanged()
+    end, 20)
 end

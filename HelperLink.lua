@@ -1710,3 +1710,11 @@ function K.SetEnabled(on)
 end
 
 Build()
+
+-- A Feel switch (Profiles.lua): the strip drawn again
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase ~= "switched" or not ns.Profiles.Touches(kind, "feel") then return end
+        K.Refresh()
+    end, 23)
+end

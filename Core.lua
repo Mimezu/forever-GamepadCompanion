@@ -709,14 +709,26 @@ function API.SetMinimap(shown, angle)
     return true
 end
 
+-- The bars read again from GamepadCompanionDB (at load; a Controls switch, Profiles.lua: the
+-- new profile's, so a later Save never writes the old one's over it)
+function API.Reload(loading)
+    settings = M.Normalize(GamepadCompanionDB)
+    GamepadCompanionDB = M.Copy(settings)
+    if not loading then QueueRefresh() end
+end
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase == "switched" and ns.Profiles.Touches(kind, "controls") then API.Reload() end
+    end, 40)
+end
+
 eventFrame:SetScript("OnEvent", function(_, event, arg)
     if event == "CVAR_UPDATE" and ns.Shared and not ns.Shared.PadCVar(arg) then return end
     if event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_ENTERING_WORLD" or event == "GAME_PAD_CONNECTED" then
         for _, record in pairs(records) do record.failed = nil end
     end
     if event == "ADDON_LOADED" and arg == ADDON then
-        settings = M.Normalize(GamepadCompanionDB)
-        GamepadCompanionDB = M.Copy(settings)
+        API.Reload(true)
         ready = true
     elseif event == "PLAYER_LEAVING_WORLD" or event == "GAME_PAD_DISCONNECTED" then
         stopped = true
@@ -859,7 +871,10 @@ SlashCmdList.GAMEPADCOMPANION = function(message)
         return
     end
     if command == "profiles" and rest:lower() == "restore" and ns.Profiles then
-        if not ns.Profiles.Restore() then Say("Not now (in combat, or no profile)") end
+        local ok, needs = ns.Profiles.Restore()
+        if not ok then Say("Not now (in combat, or no profile)")
+        elseif needs then Say("Restored · /reload to apply")
+        else Say("Restored") end
         return
     end
     if command == "reset" then

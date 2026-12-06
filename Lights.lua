@@ -1069,3 +1069,11 @@ function LT.LinkChanged()
     LT.ApplyBase()
     LT.ApplyMic()
 end
+
+-- A Feel switch (Profiles.lua): the light bar drawn again from the new profile
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase ~= "switched" or not ns.Profiles.Touches(kind, "feel") then return end
+        LT.LinkChanged()
+    end, 21)
+end

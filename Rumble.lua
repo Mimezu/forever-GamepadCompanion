@@ -4215,3 +4215,17 @@ loader:SetScript("OnEvent", function(_, event, name)
     end
     HookHalo()
 end)
+
+-- A profile switch (Profiles.lua): Feel stops what plays; the character's table and its
+-- vibration read again
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase, kind)
+        if phase == "before" then
+            if ns.Profiles.Touches(kind, "feel") then V.Stop() end
+            return
+        end
+        IF.db = ns.Shared.CharDB()
+        V.Recheck()
+        V.Settings()
+    end, 15)
+end

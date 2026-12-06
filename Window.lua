@@ -462,3 +462,10 @@ ns.ShellWindow = function() return window, tabs, built end
 -- /gpc gestures, setup, lab: a page by its key
 function API.OpenPage(key) Shell.Open(key) end
 function API.IsOptionsShown() return Shell.IsShown() end
+
+-- A profile switch (Profiles.lua): the page open shows the new profile
+if ns.Profiles and ns.Profiles.OnSwitch then
+    ns.Profiles.OnSwitch(function(phase)
+        if phase == "switched" then Shell.Refresh() end
+    end, 90)
+end
