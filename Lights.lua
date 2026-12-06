@@ -129,46 +129,54 @@ local function Ease(e, u)
 end
 LT.Ease = Ease
 
--- a key's colour (linear), nil for dark
-local function KeyRGB(col, ctx)
+-- a key's colour (linear) as three numbers, nil for dark (no table: 30 times a second)
+local function KeyLin(col, ctx)
     local c
     if col == "tint" then c = ctx.tint elseif col == "base" then c = ctx.base elseif type(col) == "table" then c = col end
     if not c then return nil end
-    return { lin(c[1]), lin(c[2]), lin(c[3]) }
+    return lin(c[1]), lin(c[2]), lin(c[3])
 end
+-- key i's colour: its own, else the nearest before it, else after it, else black
+local function KeyColour(keys, i, ctx)
+    local r, g, b = KeyLin(keys[i][2], ctx)
+    if r then return r, g, b end
+    for j = i - 1, 1, -1 do r, g, b = KeyLin(keys[j][2], ctx); if r then return r, g, b end end
+    for j = i + 1, #keys do r, g, b = KeyLin(keys[j][2], ctx); if r then return r, g, b end end
+    return 0, 0, 0
+end
+local function KeyLevel(keys, i) return keys[i][2] == "dark" and 0 or keys[i][3] end
 
 -- The bar at time t: r, g, b (0-1, linear light), or nil (no bar lane)
 -- ctx = { tint = {r,g,b}, base = {r,g,b}, strength = 0-1 }
+-- (30 times a second while the pad's lights are ours: no table or closure made)
 function LT.Sample(l, t, ctx)
     local keys = l.bar
     if not keys or #keys == 0 then return nil end
-    local function colour(i)
-        local c = KeyRGB(keys[i][2], ctx)
-        if c then return c end
-        for j = i - 1, 1, -1 do c = KeyRGB(keys[j][2], ctx); if c then return c end end
-        for j = i + 1, #keys do c = KeyRGB(keys[j][2], ctx); if c then return c end end
-        return { 0, 0, 0 }
-    end
-    local function level(i) return keys[i][2] == "dark" and 0 or keys[i][3] end
-    local c, lv
+    local cr, cg, cb, lv
     if t <= keys[1][1] then
-        c, lv = colour(1), level(1)
+        cr, cg, cb = KeyColour(keys, 1, ctx)
+        lv = KeyLevel(keys, 1)
     else
         for i = 2, #keys do
             if t < keys[i][1] then
                 local a, b = keys[i - 1], keys[i]
                 local u = Ease(b[4], (t - a[1]) / max(1e-6, b[1] - a[1]))
-                local ca = a[2] == "dark" and colour(i) or colour(i - 1)
-                local cb = b[2] == "dark" and ca or colour(i)
-                c = { ca[1] + (cb[1] - ca[1]) * u, ca[2] + (cb[2] - ca[2]) * u, ca[3] + (cb[3] - ca[3]) * u }
-                lv = level(i - 1) + (level(i) - level(i - 1)) * u
+                local ar, ag, ab
+                if a[2] == "dark" then ar, ag, ab = KeyColour(keys, i, ctx) else ar, ag, ab = KeyColour(keys, i - 1, ctx) end
+                local br, bg, bb
+                if b[2] == "dark" then br, bg, bb = ar, ag, ab else br, bg, bb = KeyColour(keys, i, ctx) end
+                cr, cg, cb = ar + (br - ar) * u, ag + (bg - ag) * u, ab + (bb - ab) * u
+                lv = KeyLevel(keys, i - 1) + (KeyLevel(keys, i) - KeyLevel(keys, i - 1)) * u
                 break
             end
         end
-        if not c then c, lv = colour(#keys), level(#keys) end
+        if not cr then
+            cr, cg, cb = KeyColour(keys, #keys, ctx)
+            lv = KeyLevel(keys, #keys)
+        end
     end
     local p = max(0, min(1, lv * (ctx.strength or 1))) ^ 2.2
-    return c[1] * p, c[2] * p, c[3] * p
+    return cr * p, cg * p, cb * p
 end
 
 -- A hold's time with its loop (no loop: stays on the last key)
@@ -378,13 +386,15 @@ local function RowDef(key)
     local base = EVENT[row.condition]
     local d = rowDefs[key]
     if not d then
+        -- (the row's own fallbacks: made once, read on each miss)
+        local fallback = { key = key, state = true, group = "States", look = "steady", color = "base", strength = 3,
+            dots = "pass", mic = "pass", on = true }
         d = setmetatable({}, { __index = function(t, f)
             local row = rawget(t, "row")   -- (the row now, not the first one: L11)
             local base = EVENT[row.condition]
             if f == "label" then return St.Words(row) end
             if base and base.state and base[f] ~= nil then return base[f] end
-            return ({ key = key, state = true, group = "States", look = "steady", color = "base", strength = 3,
-                dots = "pass", mic = "pass", on = true })[f]
+            return fallback[f]
         end })
         rowDefs[key] = d
     end
