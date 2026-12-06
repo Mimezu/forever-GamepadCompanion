@@ -318,6 +318,25 @@ end
 function Keys.Get(key, layer) return settings[key] and settings[key][layer] or nil end
 function Keys.IsPending() return pending end
 function Keys.OnChange(callback) listeners[#listeners + 1] = callback end
+
+-- A pad key Halo holds for a ring (R3: hold R2 for its chord ring): Halo hands a press on a
+-- trigger layer it has no ring for (L2 + R2) to us, as this macro. Plain actions only: no
+-- gamepad function, Talk, ping wheel or Halo ring (those need our own click or WoW Helper)
+function Keys.LayerMacro(key, layer)
+    if not ALLOWED[key] or layer == "base" or layer == "hold" then return nil end
+    local action = Keys.Get(key, layer)
+    if not action or T.BindingOf(action) or T.HoldOf(action) or T.HoldsWheel(action)
+        or action:match("^halo:") then return nil end
+    return T.MacroText(action, Sh.lookup)
+end
+if type(GamepadCompanionAPI) == "table" then
+    GamepadCompanionAPI.PadLayerMacro = function(key, layer) return Keys.LayerMacro(key, layer) end
+end
+-- (Halo builds its rings with them again when ours change)
+Keys.OnChange(function()
+    local halo = _G.Halo
+    if type(halo) == "table" and type(halo.RequestCompile) == "function" then halo.RequestCompile() end
+end)
 local function Notify() for _, callback in ipairs(listeners) do pcall(callback) end end
 
 local function HasLayer(key)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.95.3 (2026-12-06)
+
+- Fixed: L2 + R2 on a key Halo uses for a ring (R3) opened Halo's R2 ring instead of your action
+
 ## 0.95.2 (2026-12-04)
 
 - Fixed: the flight list beside the taxi map stayed hidden in Frame Gambit's Cinematic

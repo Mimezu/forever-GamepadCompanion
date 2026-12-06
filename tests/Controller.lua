@@ -608,6 +608,10 @@ pui.useMacro.scripts.OnClick(pui.useMacro)
 eq(Keys.Get("PADLSTICK", "lt"), "text:/wave", "L2 + L3 macro")
 eq(_G.GamepadCompanionKeys:GetAttribute("gpc-p3-lt"), "k2", "L2 + L3: on the same click, read at the press")
 eq(overrides["SHIFT-PADLSTICK"], nil, "no Shift binding (Forever's bar keeps L2)")
+-- Halo's ring on the same key hands L2 + L3 to us as this macro
+eq(API.PadLayerMacro("PADLSTICK", "lt"), "/wave", "L2 + L3 macro for Halo")
+eq(API.PadLayerMacro("PADLSTICK", "base"), nil, "Base never handed to Halo")
+eq(API.PadLayerMacro("PADLSTICK", "rt"), nil, "no action: nothing")
 -- Blizzard takes the key back: put back next frame
 overrides.PADLSTICK = { owner = UIParent, action = "TOGGLEAUTORUN" }
 for _, fn in ipairs(hooks.SetOverrideBinding or {}) do fn(UIParent, true, "PADLSTICK", "TOGGLEAUTORUN") end
