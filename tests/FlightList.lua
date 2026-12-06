@@ -21,7 +21,7 @@ do
 end
 CreateFrame = nil   -- (the logic only: no game wiring)
 local db = {}
-local ns = { Shared = { CharDB = function() return db end } }
+local ns = { Shared = { CharDB = function() return db end, State = function() return db end } }
 assert(loadfile(root .. "/FlightList.lua"))("GamepadCompanion", ns)
 local FL = ns.FlightList
 
@@ -565,7 +565,7 @@ do
     local wdb = {}
     local claimed, stalePad = nil, false
     local wns = { Shared = {
-        CharDB = function() return wdb end,
+        CharDB = function() return wdb end, State = function() return wdb end,
         Held = function() return lt, rt end,
         PadButtons = function() return {} end,
         PadDown = function() return stalePad end,

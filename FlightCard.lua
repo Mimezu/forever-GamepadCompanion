@@ -421,7 +421,7 @@ if Sh.Claim then Sh.Claim(bound, function() if not InCombat() then landOn = nil;
 
 -- Taking off, flying, landing -------------------------------------------------------------
 local function Save()
-    Sh.CharDB().flightNow = flight and { from = flight.from, to = flight.to, hops = flight.plan.hops, wall = flight.wall, dest = flight.dest } or nil
+    Sh.State().flightNow = flight and { from = flight.from, to = flight.to, hops = flight.plan.hops, wall = flight.wall, dest = flight.dest } or nil
 end
 
 local function Pace() return tonumber(C.Shared().flightPace) end
@@ -494,9 +494,9 @@ end
 
 -- (a /reload in the air: the flight goes on from what was saved)
 local function Resume()
-    local saved = Sh.CharDB().flightNow
+    local saved = Sh.State().flightNow
     if not (type(saved) == "table" and type(saved.hops) == "table" and #saved.hops > 0) then return end
-    if not OnTaxi() then Sh.CharDB().flightNow = nil; return end
+    if not OnTaxi() then Sh.State().flightNow = nil; return end
     local since = math.max(0, Wall() - (saved.wall or Wall()))
     flight = { from = saved.from, to = saved.to, wall = saved.wall, start = Now() - since,
         plan = C.Plan(saved.hops, C.Times(), Pace()), resumed = true, dest = saved.dest, samples = {}, passes = {} }

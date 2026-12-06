@@ -20,7 +20,7 @@ do
 end
 CreateFrame = nil
 local db = {}
-local ns = { Shared = { CharDB = function() return db end } }
+local ns = { Shared = { CharDB = function() return db end, State = function() return db end } }
 assert(loadfile(root .. "/FlightCard.lua"))("GamepadCompanion", ns)
 local C = ns.FlightCard
 
@@ -238,7 +238,7 @@ do
     local wdb = {}
     local padB = false
     local claimed
-    local ns2 = { Shared = { CharDB = function() return wdb end, PadButtons = function() return {} end,
+    local ns2 = { Shared = { CharDB = function() return wdb end, State = function() return wdb end, PadButtons = function() return {} end,
         PadDown = function() return padB end, Settler = realSettler, Claim = function(_, fn) claimed = fn end },
         FlightList = { SplitName = function(n) return n:match("^(.-),%s*(.+)$") end, ZoneName = function(z) return z end,
             SameContinent = function() return true end },

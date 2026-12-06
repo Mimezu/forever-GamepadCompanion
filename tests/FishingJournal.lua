@@ -9,7 +9,7 @@ end
 local function eq(a, b, label) check(a == b, label .. " (got " .. tostring(a) .. ", want " .. tostring(b) .. ")") end
 
 local char = {}
-local ns = { Shared = { CharDB = function() return char end } }
+local ns = { Shared = { CharDB = function() return char end, State = function() return char end } }
 assert(loadfile(root .. "/FishingJournal.lua"))("GamepadCompanion", ns)
 local J = ns.FishingJournal
 

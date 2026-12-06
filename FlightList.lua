@@ -504,12 +504,12 @@ function FL.View()
     return (v == "near" or v == "name") and "near" or "zones"
 end
 function FL.LastFrom(here)
-    local t = Sh.CharDB().flightLast
+    local t = Sh.State().flightLast
     return here and type(t) == "table" and t[here] or nil
 end
 function FL.Remember(here, dest)
     if not (here and dest) then return end
-    local db = Sh.CharDB()
+    local db = Sh.State()
     if type(db.flightLast) ~= "table" then db.flightLast = {} end
     db.flightLast[here] = dest
 end
@@ -1516,7 +1516,7 @@ local function Quests(nodes, here)
     local paths, centres = Paths(nodes, here)
     local list = QuestList()
     local counts = FL.Tally(list, paths, centres)
-    Sh.CharDB().flightProbe = FL.Probe(list)
+    Sh.State().flightProbe = FL.Probe(list)
     return counts
 end
 

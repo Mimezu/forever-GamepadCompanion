@@ -71,12 +71,12 @@ function D.SetLootWhose(v) Sh.CharDB().lootWhose = v end
 function D.LootPlace() return Pick("lootPlace", D.LOOT_PLACES, "rolls") end
 function D.SetLootPlace(v) Sh.CharDB().lootPlace = v end
 function D.Channel(key)
-    local set = Sh.CharDB().chatChannels
+    local set = Sh.State().chatChannels
     if type(set) == "table" and set[key] ~= nil then return set[key] == true end
     return D.CHANNEL_DEFAULT[key] == true
 end
 function D.SetChannel(key, on)
-    local char = Sh.CharDB()
+    local char = Sh.State()
     if type(char.chatChannels) ~= "table" then char.chatChannels = {} end
     char.chatChannels[key] = on and true or false
 end

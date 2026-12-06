@@ -204,7 +204,7 @@ B.Watch()
 SmartNavigation.currentDirections = { { x = 1, y = 0 } }
 SmartNavigation.currentButton = tracker   -- RIGHT from slot 1 landed on the currency line
 B.Watch()
-local log = GamepadCompanionCharDB.navLog
+local log = GamepadCompanionStateDB.navLog
 local last = log[#log]
 check(last and last.kind == "move" and last.dir == "RIGHT", "a move is recorded")
 check(last and last.ok == nil and last.grid and last.grid:find("slot 2"), "it says the grid's slot 2 was expected")
@@ -212,7 +212,7 @@ printed = {}
 B.Report(false)
 check(printed[1] and printed[1]:find("1 off grid"), "report counts it")
 B.Report(true)
-eq(#GamepadCompanionCharDB.navLog, 0, "clear")
+eq(#GamepadCompanionStateDB.navLog, 0, "clear")
 
 -- The recorder runs only while /gpc trace is on (off by default)
 check(not B.watcher.shown, "trace off: the recorder's frame hidden")

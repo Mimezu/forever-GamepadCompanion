@@ -190,7 +190,7 @@ events:SetScript("OnEvent", function() B.Hook() end)
 -- columns and the per-button rules. It only reads fields, from its own
 -- OnUpdate, while the bag is open in the gamepad UI: nothing is written to,
 -- hooked or called in SmartNavigation (a value of ours read by it would
--- taint it). Kept in GamepadCompanionCharDB.navLog (last 150) across /reload.
+-- taint it). Kept in GamepadCompanionStateDB.navLog (last 150) across /reload.
 -- Off unless /gpc trace is on.
 ---------------------------------------------------------------------------
 do
@@ -198,7 +198,7 @@ do
     local DIRS = { RIGHT = { 1, 0 }, LEFT = { -1, 0 }, UP = { 0, 1 }, DOWN = { 0, -1 } }
 
     local function Log()
-        local db = Sh.CharDB()
+        local db = Sh.State()
         if type(db.navLog) ~= "table" then db.navLog = {} end
         return db.navLog
     end

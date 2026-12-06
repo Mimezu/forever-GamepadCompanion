@@ -70,7 +70,7 @@ C_SkillInfo = { GetNumSkillLines = function() return 1 end, GetSkillLineInfo = f
 local char = {}
 local sent
 local tracing = true   -- (/gpc trace on: the probes as before; off: tested at the end)
-local ns = { Shared = { CharDB = function() return char end, Tracing = function() return tracing end },
+local ns = { Shared = { CharDB = function() return char end, State = function() return char end, Tracing = function() return tracing end },
     NodeCompass = { tracking = 1, Row = function() return { yards = 467 } end, Yards = function() return 467 end },
     HelperLink = { SetNodes = function(list) sent = list end } }
 assert(loadfile(root .. "/NodeSense.lua"))("GamepadCompanion", ns)

@@ -21,7 +21,7 @@ end
 local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) or false end
 
 ---------------------------------------------------------------------------
--- The ledger (CharDB.gatherJournal)
+-- The ledger (StateDB.gatherJournal)
 --   kinds[id]  { name, icon, q, items, first, what ("mine" | "herb") }
 --   trip       { start, last, veins, plants, items = { [id] = n }, value (copper), rested, guids = { [guid] = true } }
 --   trips      { { start, stop, veins, items, value } } the last TRIPS_MAX
@@ -227,7 +227,7 @@ function MC.Price(id)
 end
 
 function MC.DB()
-    local char = ns.Shared.CharDB()
+    local char = ns.Shared.State()
     char.gatherJournal = MC.Fresh(char.gatherJournal)
     return char.gatherJournal
 end

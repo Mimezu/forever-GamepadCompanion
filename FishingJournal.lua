@@ -12,7 +12,7 @@ local function Call(fn, ...)
 end
 
 ---------------------------------------------------------------------------
--- The record (CharDB.fishJournal)
+-- The record (StateDB.fishJournal)
 --   total            catches ever (loot windows)
 --   kinds[id]        { name, icon, q, n (catches), items (with stacks), first (time) }
 --   waters[key]      { n, kinds = { [id] = n } }   key "Zone/Subzone"
@@ -138,7 +138,7 @@ function J.Loot()
 end
 
 function J.DB()
-    local char = ns.Shared.CharDB()
+    local char = ns.Shared.State()
     char.fishJournal = J.Fresh(char.fishJournal)
     return char.fishJournal
 end

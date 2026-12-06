@@ -175,12 +175,12 @@ function S.Grid(step)
 end
 
 -- Each kind's choice (Setup > Nodes > Ores, Herbs): "track" (a halo on its arrow), "mute" (no
--- arrow once known), nil: shown. Per character: CharDB.nodeKinds[kind]. A listed herb (14-42)
+-- arrow once known), nil: shown. Per character: StateDB.nodeKinds[kind]. A listed herb (14-42)
 -- without a choice of its own takes the herbs' (kind 32: every herb's, as before 0.94.1)
 S.MODES = { "show", "track", "mute" }
 -- (every writer of nodeKinds bumps S.rev: S.Prefs keeps its table till then)
 local function Kinds()
-    local db = Sh and Sh.CharDB and Sh.CharDB()
+    local db = Sh and Sh.State and Sh.State()
     return db and type(db.nodeKinds) == "table" and db.nodeKinds or nil
 end
 local function Valid(m) return (m == "track" or m == "mute" or m == "show") and m or nil end
@@ -195,7 +195,7 @@ S.rev = 0
 -- (a listed herb's own choice is kept even when it's Show: Show over the herbs' Track)
 function S.SetMode(kind, mode)
     S.rev = S.rev + 1
-    local db = Sh.CharDB()
+    local db = Sh.State()
     if type(db.nodeKinds) ~= "table" then db.nodeKinds = {} end
     if S.IsHerb(kind) and kind ~= S.HERB then
         local all = db.nodeKinds[S.HERB] or "show"

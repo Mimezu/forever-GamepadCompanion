@@ -182,7 +182,7 @@ do
     hooksecurefunc = hook
 end
 local Settler = realSh.Shared.Settler
-local ns = { Shared = { CharDB = function() return char end, Claim = function() end, Settler = Settler, BindGate = realSh.Shared.BindGate } }
+local ns = { Shared = { CharDB = function() return char end, State = function() return char end, Claim = function() end, Settler = Settler, BindGate = realSh.Shared.BindGate } }
 local fired = {}
 ns.HapticsLab = { Fire = function(key, gain) fired[#fired + 1] = { key = key, gain = gain, at = now } end }
 assert(loadfile(root .. "/Fishing.lua"))("GamepadCompanion", ns)
@@ -297,7 +297,7 @@ eq(cvars.GamePadEmulateCtrl, "PADRTRIGGER", "R2's modifier never touched")
 local function Reload(charDB)
     for _, f in ipairs(frames) do f.handler, f.onUpdate = nil, nil end
     frames, overrides = {}, {}
-    local ns2 = { Shared = { CharDB = function() return charDB end, Claim = function() end, Settler = Settler, BindGate = realSh.Shared.BindGate },
+    local ns2 = { Shared = { CharDB = function() return charDB end, State = function() return charDB end, Claim = function() end, Settler = Settler, BindGate = realSh.Shared.BindGate },
         HapticsLab = { Fire = function() end } }
     assert(loadfile(root .. "/Fishing.lua"))("GamepadCompanion", ns2)
     for _, f in ipairs(frames) do if f.events.UNIT_SPELLCAST_CHANNEL_START then events = f end end
@@ -426,7 +426,7 @@ do
     local F2 = Reload(lchar)
     local lure = { id = 6530 }
     -- (FishingLure.lua's pick, as Fishing asks it)
-    local nsL = { Shared = { CharDB = function() return lchar end, Claim = function() end, Settler = Settler, BindGate = realSh.Shared.BindGate }, HapticsLab = { Fire = function() end },
+    local nsL = { Shared = { CharDB = function() return lchar end, State = function() return lchar end, Claim = function() end, Settler = Settler, BindGate = realSh.Shared.BindGate }, HapticsLab = { Fire = function() end },
         FishingLure = { Current = function() return lure end } }
     for _, f in ipairs(frames) do f.handler, f.onUpdate = nil, nil end
     frames, overrides = {}, {}

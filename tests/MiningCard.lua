@@ -43,7 +43,7 @@ local prices = { [2772] = 4500, [2836] = 300, [1705] = 30000 }
 TenMinuteGoblin = { Prices = { Usual = function(id) return prices[id] end } }
 
 local char = {}
-local ns = { Shared = { CharDB = function() return char end }, Mining = { Settings = function()
+local ns = { Shared = { CharDB = function() return char end, State = function() return char end }, Mining = { Settings = function()
     char.mining = char.mining or {}; return char.mining end } }
 assert(loadfile(root .. "/FishingJournal.lua"))("GamepadCompanion", ns)
 assert(loadfile(root .. "/FishingToast.lua"))("GamepadCompanion", ns)

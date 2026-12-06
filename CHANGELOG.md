@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.99.0 (2026-12-06)
+
+- **Spells per class.** A Controls profile's class spells (pad keys, touch zones, gestures, slot macros, the stance bar) are kept per class; everything else stays shared. A paladin and a warrior on one profile share the generic buttons, each with their own spells. A spell is saved to your class, any other action to the shared slot. A shared spell you don't know shows empty. Existing spells move to the class of the profile's owner, once.
+- **History stays with the character**, never in a profile: journals, flights, the bag cursor's log, the hands before the pole, chat card channels, saved zoom CVars, node kinds (new per-character save). Moved once, from the profile named after the character (or nobody's: the first to log in).
+- Profiles tab: the Controls row says **Spells: <class>**.
+
 ## 0.98.0 (2026-12-06)
 
 - **Profiles** tab (also `/gpc profiles`; the footer chips open it on their kind). This character: its Controls and Feel, picked from a list, live; **Shared with …** when other characters use it, and **Make my own**. New characters start with: per class. Every profile with the characters using it; select one for Use here, Duplicate, Rename, Share, Delete (only when unused). The one in use: Start empty / Recommended. **Safety copies**: Restore as copy. **Import**.

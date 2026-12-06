@@ -119,7 +119,7 @@ GamepadCompanionDB = nil
 GamepadCompanionCharDB = { profiled = 1 }
 
 local ns = {}
-for _, file in ipairs({ "Profiles.lua", "OptionsSkin.lua", "Window.lua", "Focus.lua", "HapticsUI.lua",
+for _, file in ipairs({ "Profiles.lua", "ClassLayer.lua", "OptionsSkin.lua", "Window.lua", "Focus.lua", "HapticsUI.lua",
     "ProfileMenu.lua", "ProfilesPage.lua" }) do
     assert(loadfile(root .. "/" .. file))("GamepadCompanion", ns)
 end
@@ -167,6 +167,8 @@ io.write("PASS: used by: the right characters, Unused, In use here\n")
 -- Shared badge ------------------------------------------------------------------
 check(pg.rows.controls.badge:IsShown() and pg.rows.controls.badge.text == "Shared with Alberich", "Controls shared with Alberich")
 check(pg.rows.controls.own:IsShown(), "Make my own beside a shared profile")
+check(pg.rows.controls.spells:IsShown() and pg.rows.controls.spells.text == "Spells: Warrior", "Controls: spells per class noted")
+check(pg.rows.feel.spells == nil, "Feel: no spells note")
 check(not pg.rows.feel.badge:IsShown() and not pg.rows.feel.own:IsShown(), "Feel (its own): no badge, no Make my own")
 io.write("PASS: shared badge only when shared\n")
 

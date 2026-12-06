@@ -59,7 +59,7 @@ local registered = {}
 FrameGambitAPI = { RegisterCinematicWindow = function(f) registered[f] = true; return true end }
 
 local char = {}
-local ns = { Shared = { CharDB = function() return char end }, FishingLure = { Setting = function()
+local ns = { Shared = { CharDB = function() return char end, State = function() return char end }, FishingLure = { Setting = function()
     char.fishing = char.fishing or {}; return char.fishing end } }
 assert(loadfile(root .. "/FishingJournal.lua"))("GamepadCompanion", ns)
 assert(loadfile(root .. "/FishingToast.lua"))("GamepadCompanion", ns)

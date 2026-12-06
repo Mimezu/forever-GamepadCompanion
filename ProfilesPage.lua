@@ -94,6 +94,13 @@ function pg.Shared(kind)
     return "Shared with " .. table.concat(names, ", "), names
 end
 
+-- The Controls row's note: its spells are this class's own ("Spells: Warrior"); nil: no class
+function pg.Spells()
+    local _, class = P.Me()
+    if not (class and ns.ClassLayer) then return nil end
+    return "Spells: " .. pg.ClassName(class)
+end
+
 local WHY = { day = "daily", deleted = "deleted", reset = "reset", restored = "restored" }
 local function Ago(at)
     local s = max(0, (time and time() or 0) - (tonumber(at) or 0))
@@ -279,12 +286,19 @@ local function BuildMine(frame)
                 if name ~= P.Current(kind) then pg.Use(kind, name) end
             end, 1, 220, "down")
         end)
-        S.Tooltip(plate, WORD[kind], kind == "feel" and "Vibration, light, sound" or "Buttons, touchpad, bars")
+        S.Tooltip(plate, WORD[kind], kind == "feel" and "Vibration, light, sound" or "Buttons, touchpad, bars · spells per class")
         local own = S.NewButton(card, "Make my own", 294, y, 104, function() pg.MakeOwn(kind) end, nil, 11, 28)
         S.Tooltip(own, "Make my own", "A copy for this character")
         local badge = S.Text(card, "", 96, y - 34, LEFT_W - 110, 11, WARM)
         badge:SetWordWrap(false)
-        pg.rows[kind] = { plate = plate, own = own, badge = badge }
+        -- (Controls: the spells are this class's own, a quiet note at the badge line's end)
+        local spells
+        if kind == "controls" then
+            spells = S.Text(card, "", 96, y - 34, LEFT_W - 110, 11, GREY)
+            spells:SetJustifyH("RIGHT")
+            spells:SetWordWrap(false)
+        end
+        pg.rows[kind] = { plate = plate, own = own, badge = badge, spells = spells }
         parts[#parts + 1] = function()
             local name = P.Current(kind)
             plate.label:SetText(name or "—")
@@ -293,6 +307,11 @@ local function BuildMine(frame)
             badge:SetText(text or "")
             badge:SetShown(text ~= nil)
             own:SetShown(text ~= nil)
+            if spells then
+                local note = pg.Spells()
+                spells:SetText(note or "")
+                spells:SetShown(note ~= nil)
+            end
         end
     end
     parts[#parts + 1] = function()

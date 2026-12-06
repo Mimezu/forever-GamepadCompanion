@@ -207,7 +207,7 @@ function P.Keep(kind, name, why)
     -- (live tables: the one in use keeps what this session changed)
     if state.pointed and state.use and state.use[kind] == name and kind == "controls"
         and not Stub(GamepadCompanionCharDB) then
-        data = Copy(data); data.char = Copy(GamepadCompanionCharDB)
+        data = Copy(data); data.char = P.StoredChar()
     end
     local entry = { kind = kind, name = name, why = why, at = Now(), data = Copy(data) }
     if why == "day" then
@@ -476,6 +476,27 @@ function P.Load(name, realm, class, guid)
     return true
 end
 
+-- The class layer (ClassLayer.lua): the live char's parts as stored (a copy; the live untouched)
+function P.StoredChar()
+    local CL = ns.ClassLayer
+    if CL and state.layer then return CL.Stored(GamepadCompanionCharDB, state.layer) end
+    return Copy(GamepadCompanionCharDB)
+end
+
+-- The class layer on the pointed char: migrated once (the shared spells to the owner class), then
+-- the effective tables live (the tables the modules held refilled in place)
+local function LayerOn(controls, name)
+    local CL = ns.ClassLayer
+    state.layer = nil
+    if not (CL and state.class) then return end
+    -- (a fault here never stops the pointing: the profile as stored, no layer this time)
+    local ok, err = pcall(function()
+        if not CL.Migrated(controls.char) then CL.Migrate(controls.char, CL.Owner(P.Users("controls", name), state.class)) end
+        state.layer = CL.Resolve(controls.char, state.class, state.layerLive)
+    end)
+    if not ok then state.layer, state.layerError = nil, err end
+end
+
 -- The live places become the profiles' tables
 function P.Point(use)
     local h, p = HDB(), P.DB()
@@ -484,6 +505,7 @@ function P.Point(use)
     if type(feel.vibration) ~= "table" then feel.vibration = {} end
     controls.char.profiled = nil
     GamepadCompanionCharDB = controls.char
+    LayerOn(controls, use.controls)
     controls.char.vibration = feel.vibration
     for _, k in ipairs(P.LEARNED) do
         if type(h.learned[k]) ~= "table" then h.learned[k] = {} end
@@ -516,6 +538,11 @@ function P.Release()
     -- (never a stub or a fresh file over the profile's buttons)
     local live = GamepadCompanionCharDB
     if not Stub(live) then controls.char = live end
+    -- (the class layer: what changed routed, the stored form back)
+    if state.layer and ns.ClassLayer then
+        state.layerLive = ns.ClassLayer.Split(controls.char, state.layer)
+        state.layer = nil
+    end
     local vibration = type(controls.char.vibration) == "table" and controls.char.vibration or feel.vibration
     feel.vibration = vibration
     controls.char.vibration = nil
@@ -543,6 +570,59 @@ function P.Release()
     end
     h.liveOwner = nil
     state.pointed = false
+end
+
+---------------------------------------------------------------------------
+-- A character's own history (GamepadCompanionStateDB, per character): never in a profile.
+-- Once per character: what the profile in use holds of it moves there, only for the
+-- character whose profile it is (named after it; named after nobody: the first to log in)
+---------------------------------------------------------------------------
+P.HISTORY = { "navLog", "flightLast", "flightProbe", "flightNow", "fishJournal", "gatherJournal", "fishingWeapons",
+    "chatChannels", "padZoom", "nodeKinds" }
+P.STATE_VERSION = 1
+
+function P.StateDB()
+    if type(GamepadCompanionStateDB) ~= "table" then GamepadCompanionStateDB = {} end
+    return GamepadCompanionStateDB
+end
+
+-- Is a Controls profile named after me (or after no other character): its history mine
+function P.HistoryMine(profile, me)
+    if type(profile) ~= "string" or type(me) ~= "string" then return false end
+    if profile == me or profile:match("^(.-) %d+$") == me then return true end
+    local names = {}
+    for key in pairs(P.Characters()) do names[P.CharName(key)] = true end
+    for key in pairs(P.DB().use) do names[P.CharName(key)] = true end
+    for n in pairs(names) do
+        if n ~= me and (profile == n or profile:match("^(.-) %d+$") == n) then return false end
+    end
+    return true
+end
+
+-- The move (once per character): true when something moved
+function P.MoveState()
+    local st = P.StateDB()
+    if st.version then return false end
+    local from
+    if state.pointed and state.controls then
+        if P.HistoryMine(state.use and state.use.controls, state.name) then from = state.controls.char end
+    elseif type(GamepadCompanionCharDB) == "table" and not Stub(GamepadCompanionCharDB) then
+        -- (profiles off: the file is this character's own)
+        from = GamepadCompanionCharDB
+    else
+        return false   -- (nothing to decide from this session: the next one)
+    end
+    st.version = P.STATE_VERSION
+    if type(from) ~= "table" then return false end
+    local moved = false
+    for _, k in ipairs(P.HISTORY) do
+        if from[k] ~= nil then
+            if st[k] == nil then st[k] = from[k] end
+            from[k] = nil
+            moved = true
+        end
+    end
+    return moved
 end
 
 ---------------------------------------------------------------------------
@@ -814,6 +894,7 @@ function P.Export(kind, name)
     local p = P.DB()
     local t = Copy(p[kind][name])
     if not t then return nil end
+    if kind == "controls" and state.pointed and P.Current(kind) == name and t.char then t.char = P.StoredChar() end
     if t.vibration then for _, k in ipairs(P.LEARNED) do t.vibration[k] = nil end end
     if t.char then t.char.vibration = nil end
     -- your own feels it uses go with it
@@ -983,6 +1064,7 @@ frame:SetScript("OnEvent", function(_, event, arg)
         local guid = UnitGUID and UnitGUID("player")
         local ok, err = pcall(P.Load, name, realm, class, guid)
         if not ok then state.note = "Profiles: off this session"; state.error = err end
+        pcall(P.MoveState)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if state.queued then P.RunQueued() end
     elseif event == "PLAYER_LOGIN" and not state.logout then

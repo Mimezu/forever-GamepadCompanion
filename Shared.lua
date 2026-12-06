@@ -13,6 +13,13 @@ function Sh.CharDB()
     return GamepadCompanionCharDB
 end
 
+-- The character's own history (GamepadCompanionStateDB, per character, never in a profile):
+-- journals, flights, the bag cursor's log, the hands before the pole, saved CVars, node kinds
+function Sh.State()
+    if type(GamepadCompanionStateDB) ~= "table" then GamepadCompanionStateDB = {} end
+    return GamepadCompanionStateDB
+end
+
 -- Trace probes (/gpc trace) ----------------------------------------------------
 -- The diagnostic recorders (the cursor and minimap hover lines, the bag cursor
 -- log, the pad bars' presses) run only while on. Off by default; the switch is

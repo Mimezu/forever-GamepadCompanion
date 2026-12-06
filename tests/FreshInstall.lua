@@ -48,6 +48,7 @@ local function Login(name, realm, class)
     GamepadCompanionCharDB = Copy(disk.chars[name])
     ns = {}
     assert(loadfile(root .. "/Profiles.lua"))("GamepadCompanion", ns)
+    assert(loadfile(root .. "/ClassLayer.lua"))("GamepadCompanion", ns)
     ns.Profiles.reload = function() end
     Fire("ADDON_LOADED", "GamepadCompanion")
     Fire("PLAYER_LOGIN")
@@ -140,6 +141,7 @@ do
     local vns = { Haptics = { DB = function() return GamepadCompanionHapticsDB end } }
     frames = {}
     assert(loadfile(root .. "/Profiles.lua"))("GamepadCompanion", vns)
+    assert(loadfile(root .. "/ClassLayer.lua"))("GamepadCompanion", vns)
     assert(loadfile(root .. "/Volume.lua"))("GamepadCompanion", vns)
     local Vol = vns.Volume
     eq(Vol.Feel("kill"), 0.5, "stamped: a kill at half")
@@ -172,6 +174,7 @@ local function TriggerRows(class, fresh)
     local tns = { Haptics = { DB = function() return db end } }
     frames = {}
     assert(loadfile(root .. "/Profiles.lua"))("GamepadCompanion", tns)
+    assert(loadfile(root .. "/ClassLayer.lua"))("GamepadCompanion", tns)
     -- (as in game: the files run first, the profile is pointed at ADDON_LOADED after; no
     -- frames for these, as tests/TriggerStack.lua)
     local cf = CreateFrame
@@ -216,6 +219,7 @@ do
     local cns = {}
     frames = {}
     assert(loadfile(root .. "/Profiles.lua"))("GamepadCompanion", cns)
+    assert(loadfile(root .. "/ClassLayer.lua"))("GamepadCompanion", cns)
     assert(loadfile(root .. "/CameraPitch.lua"))("GamepadCompanion", cns)
     local CP = cns.CameraPitch
     Fire("PLAYER_ENTERING_WORLD")

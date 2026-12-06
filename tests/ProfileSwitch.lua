@@ -113,7 +113,7 @@ GamepadCompanionCharDB = { profiled = 1 }
 GamepadCompanionTouchDB = { split = {} }
 
 local ns = {}
-for _, file in ipairs({ "Profiles.lua", "Model.lua", "Shared.lua", "Core.lua", "Haptics.lua", "TouchModel.lua",
+for _, file in ipairs({ "Profiles.lua", "ClassLayer.lua", "Model.lua", "Shared.lua", "Core.lua", "Haptics.lua", "TouchModel.lua",
     "SlotMacros.lua", "Touchpad.lua", "Keys.lua", "Gestures.lua" }) do
     assert(loadfile(root .. "/" .. file))("GamepadCompanion", ns)
 end
@@ -204,7 +204,7 @@ eq(G.Get(2), nil, "back on A: B's new gesture not here")
 eq(API.GetSettings().enabled, true, "back on A: A's bars")
 check(API.GetSettings().classPrompts ~= false, "back on A: B's bar edit not here")
 eq(p.controls.B.bars.classPrompts, false, "B kept its bar edit")
-eq(p.controls.B.char.keys.PADSOCIAL.base, "spell:9", "B kept its key")
+eq(p.controls.B.char.classKeys.PALADIN.keys.PADSOCIAL.base, "spell:9", "B kept its key (a spell: the class's layer)")
 
 -- 5. the old profiles unchanged after switching away and back ----------------------------
 P.Release(); P.Point(P.state.use)
@@ -238,7 +238,7 @@ check(ok == true and needs == false, "reset: live")
 eq(Keys.Get("PAD5", "base") ~= "spell:2", true, "reset: B's keys gone live")
 local kept = P.Kept("controls")
 check(kept[1] and kept[1].why == "reset" and kept[1].name == "B", "reset: B kept first")
-eq(p.kept[kept[1].index].data.char.keys.PADSOCIAL.base, "spell:9", "reset: the kept copy has the live edit")
+eq(p.kept[kept[1].index].data.char.classKeys.PALADIN.keys.PADSOCIAL.base, "spell:9", "reset: the kept copy has the live edit")
 combat = true
 eq(P.Reset("controls"), false, "reset in combat refused")
 combat = false

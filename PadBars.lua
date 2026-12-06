@@ -369,7 +369,7 @@ local function Soon()
 end
 
 -- The zoom: L1 + R1 held, the right stick's y. The stick's turn and pitch are stilled while
--- both are held (the CVars kept in the character's settings, padZoom, put back at the release or
+-- both are held (the CVars kept in the character's own state, padZoom, put back at the release or
 -- the next login. Not GamepadCompanionDB: Profiles leaves that nil, 2026-11-30)
 PB.ZOOM_RATE = 18        -- yards a second at full tilt
 PB.ZOOM_DEAD = 0.2
@@ -384,7 +384,7 @@ local function SetCV(name, value)
     pcall(set, name, value)
 end
 local function Still(on)
-    local char = Sh.CharDB()
+    local char = Sh.State()
     local kept = char.padZoom
     if on and not kept then
         kept = {}

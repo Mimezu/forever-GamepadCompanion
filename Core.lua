@@ -809,7 +809,7 @@ SlashCmdList.GAMEPADCOMPANION = function(message)
         return
     end
     if command == "flights" and ns.FlightList then
-        local lines = ns.Shared.CharDB().flightProbe
+        local lines = ns.Shared.State().flightProbe
         local log = ns.FlightCard and ns.FlightCard.Shared().log
         if type(lines) == "table" and #lines > 0 then for _, line in ipairs(lines) do print(line) end
         else Say("no flight map opened yet") end

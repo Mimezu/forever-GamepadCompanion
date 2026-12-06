@@ -50,6 +50,7 @@ local function Login(name, realm, class)
     GamepadCompanionCharDB = Copy(disk.chars[(name or "?") .. "-" .. (realm or "?")])
     ns = {}
     assert(loadfile(root .. "/Profiles.lua"))("GamepadCompanion", ns)
+    assert(loadfile(root .. "/ClassLayer.lua"))("GamepadCompanion", ns)
     ns.Profiles.reload = function() end
     Fire("ADDON_LOADED", "GamepadCompanion")
     Fire("PLAYER_LOGIN")

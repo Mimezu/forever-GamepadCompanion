@@ -35,6 +35,7 @@ end
 function InCombatLockdown() return false end
 local ns = {}
 assert(loadfile(root .. "/Profiles.lua"))("GamepadCompanion", ns)
+assert(loadfile(root .. "/ClassLayer.lua"))("GamepadCompanion", ns)
 local P = ns.Profiles
 
 -- The importer before 2026-12-06 (a denylist, then a sandboxed load): the reference
