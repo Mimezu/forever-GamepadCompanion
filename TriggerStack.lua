@@ -537,32 +537,41 @@ local function Pct(cur, top)
 end
 
 -- state = { cast, progress, autoShot, autoAttack, lowHp, swingAt, shotAt }
+-- (one batch function for every update: no closure each tick)
+local NO_STATE = {}
+local batchState, batchOff
+local function UpdateBatch()
+    local state = batchState
+    St.Set("cast", state.cast)
+    St.Set("autoShot", state.autoShot)
+    St.Set("autoAttack", state.autoAttack)
+    St.Set("lowHp", state.lowHp)
+    local g = Gcd()
+    St.Set("gcd", g ~= nil)
+    if not K.Enabled() then batchOff = true; return end
+    St.SetValue("cast", state.cast and Round(state.progress or 0) or nil)
+    St.SetValue("gcd", Round(g))
+    -- (the swing's and the shot's speed only asked while that one runs)
+    local speed = state.autoAttack and state.swingAt and tonumber((call(UnitAttackSpeed, "player")))
+    St.SetValue("swing", state.autoAttack and state.swingAt and speed and speed > 0 and Round((Now() - state.swingAt) / speed) or nil)
+    local rspeed = state.autoShot and state.shotAt and tonumber((call(UnitRangedDamage, "player")))
+    St.SetValue("shot", state.autoShot and state.shotAt and rspeed and rspeed > 0 and Round((Now() - state.shotAt) / rspeed) or nil)
+    St.SetValue("power", Round(Pct(call(UnitPower, "player"), call(UnitPowerMax, "player"))))
+    local hp = Pct(call(UnitHealth, "player"), call(UnitHealthMax, "player"))
+    St.SetValue("hurt", hp and Round(1 - hp) or nil)
+    local combo = tonumber((call(GetComboPoints, "player", "target")))
+    St.SetValue("combo", combo)
+    CheckReady()
+end
 function TS.Update(state)
     if not (St and kind) then return end
-    state = state or {}
     -- (one batch: the stack resolves once at its end, not after every Set / SetValue)
-    local off
-    St.Batch(function()
-        St.Set("cast", state.cast)
-        St.Set("autoShot", state.autoShot)
-        St.Set("autoAttack", state.autoAttack)
-        St.Set("lowHp", state.lowHp)
-        local g = Gcd()
-        St.Set("gcd", g ~= nil)
-        if not K.Enabled() then off = true; return end
-        St.SetValue("cast", state.cast and Round(state.progress or 0) or nil)
-        St.SetValue("gcd", Round(g))
-        local speed = tonumber((call(UnitAttackSpeed, "player")))
-        St.SetValue("swing", state.autoAttack and state.swingAt and speed and speed > 0 and Round((Now() - state.swingAt) / speed) or nil)
-        local rspeed = tonumber((call(UnitRangedDamage, "player")))
-        St.SetValue("shot", state.autoShot and state.shotAt and rspeed and rspeed > 0 and Round((Now() - state.shotAt) / rspeed) or nil)
-        St.SetValue("power", Round(Pct(call(UnitPower, "player"), call(UnitPowerMax, "player"))))
-        local hp = Pct(call(UnitHealth, "player"), call(UnitHealthMax, "player"))
-        St.SetValue("hurt", hp and Round(1 - hp) or nil)
-        local combo = tonumber((call(GetComboPoints, "player", "target")))
-        St.SetValue("combo", combo)
-        CheckReady()
-    end)
+    -- (an update from inside this one's refresh keeps this one's state and answer)
+    local outerState, outerOff = batchState, batchOff
+    batchState, batchOff = state or NO_STATE, nil
+    St.Batch(UpdateBatch)
+    local off = batchOff
+    batchState, batchOff = outerState, outerOff
     if off then return kind:Refresh() end
     kind:Refresh()
 end

@@ -16,6 +16,7 @@ local St = {}
 ns.Stack = St
 
 local floor, min, max = math.floor, math.min, math.max
+local NO_REQUIREMENTS = {}   -- (a row without requirements: read only, never written)
 
 -- A value the game keeps from addons (health, speed... in combat): never compared or counted
 local function secret(v) return issecretvalue ~= nil and issecretvalue(v) == true end
@@ -277,7 +278,7 @@ function St.Matches(row)
     elseif not Holds(row.condition) then
         return false
     end
-    for _, r in ipairs(row.requirements or {}) do
+    for _, r in ipairs(row.requirements or NO_REQUIREMENTS) do
         if conds[r] and conds[r].value then
             local p = St.ReqParams(row, r)
             if not Percent({ condition = r, operator = p.operator, threshold = p.threshold }) then return false end
@@ -295,7 +296,7 @@ local function Needed()
         local store = k.spec.store()
         for _, r in ipairs(type(store.rows) == "table" and store.rows or k.spec.recommended) do
             need[r.condition] = true
-            for _, q in ipairs(r.requirements or {}) do need[q] = true end
+            for _, q in ipairs(r.requirements or NO_REQUIREMENTS) do need[q] = true end
         end
     end
     return need
@@ -534,7 +535,7 @@ function St.Words(row)
         return St.Label(c)
     end
     local parts = { one(row.condition, row.operator, row.threshold) }
-    for _, r in ipairs(row.requirements or {}) do
+    for _, r in ipairs(row.requirements or NO_REQUIREMENTS) do
         local p = St.ReqParams(row, r)
         parts[#parts + 1] = one(r, p.operator, p.threshold)
     end
