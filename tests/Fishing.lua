@@ -96,7 +96,7 @@ function UnitChannelInfo() return "Fishing", nil, nil, now * 1000, (now + 20) * 
 -- The shared swap ------------------------------------------------------------------
 assert(loadfile(root .. "/MimezuFishing.lua"))()
 local lib = MimezuFishing
-check(type(lib) == "table" and lib.version == 1, "the library loads as MimezuFishing")
+check(type(lib) == "table" and lib.version == 2, "the library loads as MimezuFishing")
 -- (a second copy, the same version: the first stays)
 local first = lib
 assert(loadfile(root .. "/MimezuFishing.lua"))()
@@ -111,6 +111,7 @@ end
 
 -- the best pole: usable at your level, then the highest item level
 bags = { 6256, 2488, 6367, 19970, 6365 }
+if MimezuFishing.Forget then MimezuFishing.Forget() end -- (the test changes bags without an event)
 eq(lib.BestPole(), 6367, "the best pole you can use (Big Iron; Arcanite is above your level)")
 level = 60
 eq(lib.BestPole(), 19970, "at 60: Arcanite")
@@ -149,6 +150,7 @@ hands = {}
 check(not lib.Remember(), "empty hands: the last weapons stay")
 -- no pole anywhere
 bags = { 2488 }
+if MimezuFishing.Forget then MimezuFishing.Forget() end -- (the test changes bags without an event)
 eq(lib.Note(), "No fishing pole in your bags", "no pole: a calm note")
 eq(notes[#notes], "No fishing pole in your bags", "the note shows")
 eq(select(1, lib.Look()), "No fishing pole", "Look with no pole")
@@ -200,6 +202,7 @@ local binds = _G.GamepadCompanionFishingBinds
 local function R2() return overrides[binds] and overrides[binds].PADRTRIGGER end
 
 hands, bags = { [16] = 2488, [17] = 1201 }, { 6367 }
+if MimezuFishing.Forget then MimezuFishing.Forget() end -- (the test changes bags without an event)
 events.handler(events, "PLAYER_LOGIN")
 eq(R2(), nil, "weapons in hand: no R2 binding")
 hands = { [16] = 6367 }
@@ -311,6 +314,7 @@ end
 -- 1. fishing through a reload (or a crash) never touches R2's modifier; the reach comes back
 Fresh()
 hands, bags = { [16] = 6367 }, {}
+if MimezuFishing.Forget then MimezuFishing.Forget() end -- (the test changes bags without an event)
 Reload(char)
 events.handler(events, "PLAYER_LOGIN")
 events.handler(events, "UNIT_SPELLCAST_CHANNEL_START", "player", nil, 7620)
@@ -386,6 +390,7 @@ assert(loadfile(root .. "/Quick.lua"))("GamepadCompanion", ns)
 local T, Q = ns.TouchModel, ns.Quick
 check(T.QUICK_BY_KEY.fish ~= nil, "Quick use offers the fishing pole")
 hands, bags = { [16] = 2488, [17] = 1201 }, { 6367 }
+if MimezuFishing.Forget then MimezuFishing.Forget() end -- (the test changes bags without an event)
 eq(T.MacroText("quick:fish", ns.Shared.lookup), lib.Macro(), "quick:fish: the swap's macro")
 eq(select(1, Q.Look("fish")), "Big Iron Fishing Pole", "it shows the pole to take")
 combat = true
