@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.96.4 (2026-12-06)
+
+- Profiles are never lost. Delete, Reset and Restore keep a copy, and each profile in use keeps a daily copy. **Earlier copies** in the Controls and Feel menus brings one back under a new name.
+- Fixed: an alt whose realm came back blank ran without profiles, so Alberich's next login erased its Feel and bar edits. It now gets its own profiles on the account's realm.
+- Fixed: logout could put an empty file over a profile's buttons.
+- A character file copied by another addon, with its buttons in it, counts as that character's own.
+- The same name with a different character never takes that profile.
+
 ## 0.96.3 (2026-12-06)
 
 - Fixed: the pad stuck (jump, Interact dead until /reload) after Auctionator. When Auctionator turned its Post, Max, Skip or Prev button on or off under Blizzard's pad cursor, Blizzard's pad bindings were made from Auctionator's code and went bad until /reload. That switch now waits until the cursor leaves the button. A press on a button held off does nothing. The trace says `HELD` the first time
