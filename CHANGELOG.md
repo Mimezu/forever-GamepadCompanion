@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.95.4 (2026-12-06)
+
+- **/gpc trace** on | off: the probes (cursor and minimap hover lines, bag cursor log, pad bars' presses). Off by default
+- Shared profiles are read as data, never run
+- Fixed: the R3 On/Off hint showed on pages without switches
+- Faster: the strip, the trigger stack and the light sampler make no throwaway tables; the zoom frame sleeps while unused
+
 ## 0.95.3 (2026-12-06)
 
 - Fixed: L2 + R2 on a key Halo uses for a ring (R3) opened Halo's R2 ring instead of your action
