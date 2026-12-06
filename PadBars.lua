@@ -340,6 +340,7 @@ function PB.Apply()
         else SetOverrideBinding(owner, false, key, what) end
     end
     applied, last = true, sig
+    if PB.WakeZoom then PB.WakeZoom() end
     PB.Trace(("apply page %s mods %s stance %s/%s util %s consts %s base2 %s lt5 %s rt3 %s both8 %s SHIFT-PAD3 %s PADDUP %s")
         :format(tostring(Page()), tostring(PB.TriggerSendsModifier(Emulate())), tostring(stancePage), tostring(stanceLayer),
         tostring(_G.GamepadActionBarBindingUtil ~= nil), tostring(C.Constants() ~= nil),
@@ -398,9 +399,11 @@ end
 PB.Still = Still
 local zoomer = CreateFrame("Frame")
 local checkIn, zooming = 0, false
-zoomer:SetScript("OnUpdate", function(_, dt)
+zoomer:SetScript("OnUpdate", function(self, dt)
     if not applied then
         if zooming then zooming = false; Still(false) end
+        -- (asleep while the bars are off: PB.Apply wakes it when they bind)
+        self:Hide()
         return
     end
     -- (both shoulders looked at 20 times a second; the stick each frame while they're held)
@@ -420,6 +423,7 @@ zoomer:SetScript("OnUpdate", function(_, dt)
     if step < 0 and CameraZoomIn then CameraZoomIn(-step)
     elseif step > 0 and CameraZoomOut then CameraZoomOut(step) end
 end)
+function PB.WakeZoom() zoomer:Show() end
 
 -- After a loot (ore, herbs, fish, a mob) the game turns its pad cursor on and leaves it on
 -- till a stick moves; with that cursor R2 is a mouse left click (GamePadCursorLeftClick) and R1

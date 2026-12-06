@@ -203,6 +203,9 @@ CreateFrame = function(kind, name)
     function fr:SetScript(k, fn) self[k] = fn end
     function fr:HookScript(k, fn) self["hook" .. k] = fn end
     function fr:RegisterEvent(e) self.events[e] = true end
+    fr.shown = true
+    function fr:Show() self.shown = true end
+    function fr:Hide() self.shown = false end
     frames[#frames + 1] = fr
     return fr
 end
@@ -234,10 +237,22 @@ eq(button.attributes["gpc-lt"], 7, "L2's index in GetGamePadState")
 eq(bindings["PADLSHOULDER"].cmd, "CLICK GamepadCompanionPadBars:l1", "L1: its tap")
 eq(bindings["PADRTRIGGER"], nil, "R2 not ours")
 
+-- the zoom's frame: awake while the bars are bound, asleep once they are not
+local zoomer
+for _, fr in ipairs(frames) do if fr.OnUpdate then zoomer = fr end end
+check(zoomer and zoomer.shown, "bound: the zoom's frame awake")
+
 -- gamepad mode on: nothing of ours
 gamepadUI = true
 PB.Apply()
 check(not PB.Active(), "gamepad mode: cleared")
+zoomer.OnUpdate(zoomer, 0.016)
+check(not zoomer.shown, "cleared: the zoom's frame asleep")
+gamepadUI = false
+PB.Apply()
+check(PB.Active() and zoomer.shown, "bound again: awake")
+gamepadUI = true
+PB.Apply()
 eq(bindings["PAD1"], nil, "Cross Blizzard's again")
 gamepadUI = false
 PB.Apply()

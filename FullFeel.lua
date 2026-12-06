@@ -69,10 +69,11 @@ end
 
 -- The rumble at `t` s into the points (straight lines between them, from silence at 0
 -- when the first is later), or nil once past the last
+local SILENCE = { 0, 0, 0 }   -- (the start point; read only)
 function F.Sample(points, t)
     local last = points[#points]
     if t > last[1] then return nil end
-    local prev = { 0, 0, 0 }
+    local prev = SILENCE
     for _, p in ipairs(points) do
         if t <= p[1] then
             local span = p[1] - prev[1]
