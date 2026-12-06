@@ -15,6 +15,8 @@ CreateFrame = function()
     local f = { scripts = {} }
     function f:RegisterEvent() end
     function f:SetScript(n, fn) self.scripts[n] = fn end
+    function f:Show() self.shown = true end
+    function f:Hide() self.shown = false end
     frames[#frames + 1] = f
     return f
 end
@@ -119,6 +121,66 @@ eq(opts.busy("PAD2"), false, "B while a row is edited: the edit ends")
 handle.editing = nil
 opts.close()
 eq(closed, false, "never closed from our code")
+
+-- The stuck pad: Auctionator's switches wait while Blizzard's cursor is on the button -----------
+eq(AP.Switch(true, true, true), "same", "already on: nothing")
+eq(AP.Switch(false, nil, true), "same", "already off (nil): nothing")
+eq(AP.Switch(false, true, true), "hold", "off under the cursor: held")
+eq(AP.Switch(true, false, false), "apply", "on away from the cursor: applied")
+
+local events = {}
+local function Switchable(name)
+    local b = { name = name, enabled = true, scripts = {}, posts = 0 }
+    -- the widget's own methods: each real switch fires the hook Blizzard's cursor puts there
+    function b:Enable() if not self.enabled then self.enabled = true; events[#events + 1] = self.name .. " on" end end
+    function b:Disable() if self.enabled then self.enabled = false; events[#events + 1] = self.name .. " off" end end
+    function b:SetEnabled(on) if on then self:Enable() else self:Disable() end end
+    function b:IsEnabled() return self.enabled end
+    function b:GetName() return self.name end
+    function b:GetScript(n) return self.scripts[n] end
+    function b:SetScript(n, fn) self.scripts[n] = fn end
+    b.scripts.OnClick = function(self) self.posts = self.posts + 1 end
+    return b
+end
+local cursor
+local function OnCursor(b) return cursor == b end
+local holds = {}
+local post = Switchable("AuctionatorPostButton")
+eq(AP.Guard(post, OnCursor, function(b, on) holds[#holds + 1] = b.name .. (on and " on" or " off") end), true, "Post wrapped")
+eq(AP.Guard(post, OnCursor), false, "never wrapped twice")
+post:Disable()
+eq(events[1], "AuctionatorPostButton off", "cursor elsewhere: the switch lands at once")
+post:Enable()
+cursor = post
+post:Disable(); post:Disable(); post:SetEnabled(false)
+eq(#events, 2, "cursor on Post: no switch reaches the button (its hook stays quiet)")
+eq(post.enabled, true, "Post keeps its state meanwhile")
+eq(#holds, 1, "the hold told once")
+post.scripts.OnClick(post)
+eq(post.posts, 0, "a held off Post ignores its click")
+post:Enable()
+eq(AP.held[post], nil, "wanted on again: nothing waits")
+post.scripts.OnClick(post)
+eq(post.posts, 1, "and its click is Auctionator's again")
+post:Disable()
+eq(AP.Release(OnCursor), true, "still under the cursor: still waits")
+cursor = nil
+eq(AP.Release(OnCursor), false, "cursor gone: released")
+eq(events[#events], "AuctionatorPostButton off", "the held switch landed once the cursor left")
+eq(AP.held[post], nil, "nothing waits after")
+
+-- Only Auctionator's frames: found by its mixin's own method
+local env = { AuctionatorSaleItemMixin = { UpdatePostButtonState = function() end },
+    AuctionatorBuyCommodityFrameTemplateMixin = { ReceiveEvent = function() end } }
+local saleFrame = { UpdatePostButtonState = env.AuctionatorSaleItemMixin.UpdatePostButtonState,
+    PostButton = Switchable("p"), MaxButton = Switchable("m"), SkipButton = Switchable("s"), PrevButton = Switchable("v") }
+eq(AP.GuardFrame(saleFrame, env, OnCursor), 4, "the sale panel's four buttons")
+local commodity = { ReceiveEvent = env.AuctionatorBuyCommodityFrameTemplateMixin.ReceiveEvent,
+    DetailsContainer = { BuyButton = Switchable("buy") } }
+eq(AP.GuardFrame(commodity, env, OnCursor), 1, "the commodity Buy (a nested key)")
+local blizzardSell = { UpdatePostButtonState = function() end, PostButton = Switchable("blizzard post") }
+eq(AP.GuardFrame(blizzardSell, env, OnCursor), 0, "Blizzard's own Post never wrapped")
+eq(rawget(blizzardSell.PostButton, "padHold"), nil, "left as it is")
 
 io.write(("AuctionatorPad: %d checks, %d failures\n"):format(checks, failures))
 if failures > 0 then os.exit(1) end

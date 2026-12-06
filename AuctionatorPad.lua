@@ -1,6 +1,7 @@
 -- Auctionator's Selling tab on the pad (MimezuPad, the ring every Mimezu window has). Out of
--- combat, as the library is. Nothing of Auctionator's is changed: its frames get only the
--- library's hooks (fields it reads), and every click is Auctionator's own button's.
+-- combat, as the library is. Auctionator's frames get the library's hooks (fields it reads),
+-- every click is Auctionator's own button's, and its switched buttons wait while Blizzard's pad
+-- cursor is on them (the stuck pad, below).
 --
 --   D-pad     the bag's items, the sale panel, the price list (spatial)
 --   A         pick: an item is selected and the ring waits on Post (once its price is in);
@@ -50,9 +51,104 @@ function AP.NudgeQuantity(n, dir, most)
 end
 
 ---------------------------------------------------------------------------
+-- The stuck pad (2026-12-06: trace TAINT READ, docs/PAD-HANDBACK-TAINT.md)
+-- Blizzard's pad cursor hooks OnEnable / OnDisable on the button it sits on and refreshes the
+-- bag / mail footers from there, in the caller's taint. Auctionator's Selling OnUpdate switches
+-- Post, Max, Skip, Prev every frame: a switch under the cursor ran Blizzard's CreateBindingGroup
+-- from Auctionator's code, its group counter went tainted and every binding group after it was
+-- born tainted (jump, Interact dead until /reload). So a switch of one of Auctionator's own
+-- buttons waits while Blizzard's cursor is on it and lands once the cursor leaves; a held "off"
+-- button ignores its clicks, as a disabled one does.
+---------------------------------------------------------------------------
+AP.held = {} -- button -> the state it waits for
+
+-- What a switch does now: "same" (nothing to do), "hold" (the cursor is on it) or "apply"
+function AP.Switch(on, enabled, under)
+    if (not not on) == (not not enabled) then return "same" end
+    return under and "hold" or "apply"
+end
+
+-- Wraps one button's Enable / Disable / SetEnabled and its OnClick. under(button): Blizzard's
+-- cursor is on it; onHold(button, on): a switch is held. False if already wrapped or no button.
+function AP.Guard(b, under, onHold)
+    if type(b) ~= "table" or rawget(b, "padHold") then return false end
+    local enable, disable = b.Enable, b.Disable
+    if type(enable) ~= "function" or type(disable) ~= "function" or type(b.IsEnabled) ~= "function" then
+        return false
+    end
+    local held = AP.held
+    local function Set(self, on)
+        on = not not on
+        local what = AP.Switch(on, self:IsEnabled(), under(self))
+        if what == "hold" then
+            if held[self] ~= on then
+                held[self] = on
+                if onHold then onHold(self, on) end
+            end
+            return
+        end
+        held[self] = nil
+        if what == "apply" then
+            if on then enable(self) else disable(self) end
+        end
+    end
+    b.padHold = Set
+    b.Enable = function(self) Set(self, true) end
+    b.Disable = function(self) Set(self, false) end
+    b.SetEnabled = function(self, on) Set(self, on) end
+    local click = type(b.GetScript) == "function" and b:GetScript("OnClick")
+    if click then
+        b:SetScript("OnClick", function(self, ...)
+            if held[self] == false then return end
+            return click(self, ...)
+        end)
+    end
+    return true
+end
+
+-- Lands each held switch whose button the cursor has left; true while some still wait
+function AP.Release(under)
+    local waiting = false
+    for b, on in pairs(AP.held) do
+        if under(b) then waiting = true else b.padHold(b, on) end
+    end
+    return waiting
+end
+
+-- Auctionator's buttons its own code switches: { mixin, one of its methods (to know the frame),
+-- the buttons' keys }. Blizzard's own buttons (its Post, its Buy) are never wrapped: Blizzard's
+-- code would call ours.
+AP.TARGETS = {
+    { "AuctionatorSaleItemMixin", "UpdatePostButtonState", { "PostButton", "MaxButton", "SkipButton", "PrevButton" } },
+    { "AuctionatorUndercutScanMixin", "CancelNextAuction", { "StartScanButton", "CancelNextButton" } },
+    { "AuctionatorShoppingItemMixin", "OnFinishedClicked", { "Finished" } },
+    { "AuctionatorShoppingTabSearchOptionsMixin", "OnListExpanded", { "AddToListButton" } },
+    { "AuctionatorBuyCommodityFrameTemplateMixin", "ReceiveEvent", { "DetailsContainer.BuyButton" } },
+}
+
+-- Wraps the target buttons of frame f, if f is one of the targets' frames; the count wrapped
+function AP.GuardFrame(f, env, under, onHold)
+    local n = 0
+    if type(f) ~= "table" then return n end
+    for _, t in ipairs(AP.TARGETS) do
+        local mixin = env[t[1]]
+        local method = type(mixin) == "table" and mixin[t[2]]
+        if method and rawget(f, t[2]) == method then
+            for _, path in ipairs(t[3]) do
+                local b = f
+                for key in path:gmatch("[^.]+") do b = type(b) == "table" and rawget(b, key) or nil end
+                if AP.Guard(b, under, onHold) then n = n + 1 end
+            end
+        end
+    end
+    return n
+end
+
+---------------------------------------------------------------------------
 -- The game
 ---------------------------------------------------------------------------
 if not CreateFrame then return AP end
+
 
 local function Call(f, method, ...)
     if f and type(f[method]) == "function" then
@@ -192,6 +288,67 @@ events:SetScript("OnEvent", function()
     Try()
     -- (Auctionator may build its tabs a frame later)
     if not attached and C_Timer and C_Timer.After then C_Timer.After(0, Try) end
+end)
+
+-- Blizzard's pad cursor on that button (the very test its OnEnable / OnDisable hook makes)
+local function Under(b)
+    local nav = _G.SmartNavigation
+    return type(nav) == "table" and rawget(nav, "currentButton") == b
+end
+
+local release = CreateFrame("Frame")
+release:Hide()
+release:SetScript("OnUpdate", function(self)
+    if not AP.Release(Under) then self:Hide() end
+end)
+
+local heldTraced
+local function OnHold(b, on)
+    release:Show()
+    if heldTraced then return end
+    heldTraced = true
+    local keys = ns.Keys
+    if keys and keys.Trace then
+        local name = (b.GetName and b:GetName()) or (b.GetParentKey and b:GetParentKey()) or "?"
+        keys.Trace(("HELD %s %s: Blizzard's pad cursor on it (the stuck pad's switch, kept out)"):format(
+            tostring(name), on and "on" or "off"), "errors")
+    end
+end
+
+-- Every frame under f (once each)
+local function Walk(f, seen)
+    if type(f) ~= "table" or seen[f] then return end
+    seen[f] = true
+    AP.GuardFrame(f, _G, Under, OnHold)
+    if type(f.GetChildren) == "function" then
+        local kids = { f:GetChildren() }
+        for i = 1, #kids do Walk(kids[i], seen) end
+    end
+end
+
+local function GuardAll()
+    local seen = {}
+    for _, name in ipairs({ "AuctionHouseFrame", "AuctionatorSellingFrame", "AuctionatorShoppingFrame",
+        "AuctionatorBuyCommodityFrame" }) do
+        Walk(_G[name], seen)
+    end
+end
+
+-- (Auctionator makes its commodity frame on the first commodity viewed: looked for each second)
+local ticker
+local guard = CreateFrame("Frame")
+pcall(guard.RegisterEvent, guard, "AUCTION_HOUSE_SHOW")
+pcall(guard.RegisterEvent, guard, "AUCTION_HOUSE_CLOSED")
+guard:SetScript("OnEvent", function(_, event)
+    if ticker then ticker:Cancel(); ticker = nil end
+    if event ~= "AUCTION_HOUSE_SHOW" then return end
+    GuardAll()
+    if C_Timer and C_Timer.After then C_Timer.After(0, GuardAll) end
+    if C_Timer and C_Timer.NewTicker then
+        ticker = C_Timer.NewTicker(1, function()
+            AP.GuardFrame(_G.AuctionatorBuyCommodityFrame, _G, Under, OnHold)
+        end)
+    end
 end)
 
 return AP

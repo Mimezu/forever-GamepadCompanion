@@ -130,6 +130,28 @@ Seven sessions caught (trace `errors`, 2026-12-01..06): five "Auctionator", one 
   names the tainted ones (`prev PAD1.OnOverbound=X`, `InputFunctionBindingButton_PAD3.key=X`,
   `global unpack=X`...). That value names the writer.
 
+## 2026-12-06 (later): TAINT READ names it, and the fix
+
+- Trace 129012.13 (`InboxFooter_877`): `TAINT READ` found the **new** binding set itself tainted
+  (`set.name`, `set.bindings`, `set.stayOnTop`, every binding's fields). The previous binding,
+  the shared buttons and the globals were clean. So the set was born tainted.
+  `PromptedBindingFooter:RefreshBindingGroup -> GamepadMode.CreateBindingGroup` reads the
+  file-local counter `nextBindingGroupId` (BindingSetFactory.lua:4, :228-230). Once one insecure
+  `CreateBindingGroup` has written it, every later group is born tainted, so the pad stays stuck
+  until /reload.
+- The insecure route is in `SmartNavigation:TrackButtonEnabledState` (SmartNavigation.lua:721-740).
+  It hooks `OnEnable` / `OnDisable` on the button the cursor sits on and fires
+  `SelectedButtonEnabledStateChanged` in the caller's taint, with no `EnsureIsSecure`. Each shown
+  `PromptedBindingFooter` (bags, mail) runs `Refresh` from there.
+- Auctionator's Selling `OnUpdate` (SaleItem.lua:148-175, :664-674) switches Post, Max, Skip and
+  Prev every frame. A real switch under Blizzard's cursor is that caller.
+- Fix (`AuctionatorPad.lua`, 0.96.3): Auctionator's own switched buttons (Selling's four, the
+  Cancelling scan buttons, Shopping's Finished and Add to list, the commodity Buy) get wrapped
+  `Enable` / `Disable` / `SetEnabled`. While `SmartNavigation.currentButton` is that button, the
+  switch waits, and it lands once the cursor leaves. A button held "off" ignores its click.
+  Blizzard's own buttons are never wrapped, because Blizzard's code would then call ours.
+  The first hold of a session traces `HELD <button> on|off`.
+
 ## What Companion does
 
 - `Keys.Blocked`: on the game's ADDON_ACTION_BLOCKED / FORBIDDEN for that function, the trace

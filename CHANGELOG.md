@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.96.3 (2026-12-06)
+
+- Fixed: the pad stuck (jump, Interact dead until /reload) after Auctionator. When Auctionator turned its Post, Max, Skip or Prev button on or off under Blizzard's pad cursor, Blizzard's pad bindings were made from Auctionator's code and went bad until /reload. That switch now waits until the cursor leaves the button. A press on a button held off does nothing. The trace says `HELD` the first time
+
 ## 0.96.2 (2026-12-06)
 
 - Fixed: the sticks stayed swapped after Lazy one hand off (0.96.1's fix never saw the swap). Off now writes moving and the camera back on their own sticks. A swap left over is put back at login ("Sticks back"); `/gpc lazy reset` puts the sticks back by hand
