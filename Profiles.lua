@@ -600,43 +600,135 @@ function P.Export(kind, name)
 end
 
 -- A shared text -> a new profile (its name), or nil, why
--- The body with its quoted strings blanked (a macro's "(Rank 1)" is data, not a call).
--- Comments and long brackets are never written by Serialize: refused (they could hide a quote).
-local function Code(body)
-    local out, i, n = {}, 1, #body
-    while i <= n do
-        local c = body:sub(i, i)
-        if c == '"' or c == "'" then
-            out[#out + 1] = '""'
-            i = i + 1
-            while i <= n do
-                local d = body:sub(i, i)
-                if d == "\\" then i = i + 2
-                elseif d == c then i = i + 1; break
-                else i = i + 1 end
+-- The body is read as data only, never run: a Lua table literal of strings,
+-- numbers, booleans, nil and tables (what Serialize writes, plus the plain
+-- forms a hand edit may use: name = value, list items, ' quotes, ; and a
+-- trailing comma). Anything else (a call, an operator, a comment, a long
+-- bracket) is refused. A bare name reads as nil, as the old sandboxed load did.
+local ESCAPES = { a = "\a", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t", v = "\v", ["\n"] = "\n", ["\r"] = "\n" }
+local KEYWORDS = { ["true"] = true, ["false"] = false }
+local MAX_DEPTH = 200
+local function Parse(s)
+    local pos, n = 1, #s
+    local Value
+    local function Fail() error("not data", 0) end
+    local function Skip() pos = s:find("[^%s]", pos) or n + 1 end
+    local function Str(q)
+        local out = {}
+        pos = pos + 1
+        while true do
+            local stop = s:find("[\\\n\r" .. q .. "]", pos)
+            if not stop then Fail() end
+            out[#out + 1] = s:sub(pos, stop - 1)
+            local c = s:sub(stop, stop)
+            if c == q then pos = stop + 1; return table.concat(out) end
+            if c ~= "\\" then Fail() end   -- (a raw line break: an unfinished string)
+            local e = s:sub(stop + 1, stop + 1)
+            if e == "" then Fail() end
+            local digits = s:match("^%d%d?%d?", stop + 1)
+            if digits then
+                local b = tonumber(digits)
+                if b > 255 then Fail() end
+                out[#out + 1] = string.char(b)
+                pos = stop + 1 + #digits
+            else
+                if (e == "\n" and s:sub(stop + 2, stop + 2) == "\r") or (e == "\r" and s:sub(stop + 2, stop + 2) == "\n") then
+                    pos = stop + 3
+                else
+                    pos = stop + 2
+                end
+                out[#out + 1] = ESCAPES[e] or e
             end
-        else
-            out[#out + 1] = c
-            i = i + 1
         end
     end
-    return table.concat(out)
+    local function Number()
+        local num = s:match("^%.?%d[%w%.]*", pos)
+        if not num then return nil end
+        if num:find("[eE]$") then
+            local tail = s:match("^[-+][%w]*", pos + #num)
+            if tail then num = num .. tail end
+        end
+        local v = tonumber(num)
+        if not v then Fail() end
+        pos = pos + #num
+        return v
+    end
+    local function Table(depth)
+        if depth > MAX_DEPTH then Fail() end
+        pos = pos + 1
+        local t, i = {}, 0
+        while true do
+            Skip()
+            local c = s:sub(pos, pos)
+            if c == "}" then pos = pos + 1; return t end
+            local key, keyed
+            if c == "[" then
+                pos = pos + 1
+                Skip()
+                if s:sub(pos, pos) == "[" or s:sub(pos, pos) == "=" then Fail() end   -- (a long bracket)
+                key = Value(depth)
+                Skip()
+                if s:sub(pos, pos) ~= "]" then Fail() end
+                pos = pos + 1
+                Skip()
+                if s:sub(pos, pos) ~= "=" then Fail() end
+                pos = pos + 1
+                if key == nil or key ~= key then Fail() end   -- (a nil or NaN key)
+                keyed = true
+            else
+                local name, after = s:match("^([%a_][%w_]*)%s*()=", pos)
+                if name and KEYWORDS[name] == nil and name ~= "nil" and s:sub(after + 1, after + 1) ~= "=" then
+                    key, keyed = name, true
+                    pos = after + 1
+                end
+            end
+            local v = Value(depth)
+            if keyed then t[key] = v else i = i + 1; t[i] = v end
+            Skip()
+            c = s:sub(pos, pos)
+            if c == "," or c == ";" then pos = pos + 1
+            elseif c ~= "}" then Fail() end
+        end
+    end
+    Value = function(depth)
+        Skip()
+        local c = s:sub(pos, pos)
+        if c == "{" then return Table(depth + 1) end
+        if c == '"' or c == "'" then return Str(c) end
+        if c == "-" then
+            if s:sub(pos + 1, pos + 1) == "-" then Fail() end   -- (a comment)
+            pos = pos + 1
+            Skip()
+            local v = Number()
+            if v == nil then Fail() end
+            return -v
+        end
+        local v = Number()
+        if v ~= nil then return v end
+        local name = s:match("^[%a_][%w_]*", pos)
+        if not name then Fail() end
+        pos = pos + #name
+        if KEYWORDS[name] ~= nil then return KEYWORDS[name] end
+        -- nil, or a bare name (nil in the old empty sandbox); never followed by a call or an index
+        Skip()
+        local nxt = s:sub(pos, pos)
+        if nxt == "(" or nxt == "." or nxt == ":" or nxt == "[" or nxt == "{" or nxt == '"' or nxt == "'" then Fail() end
+        return nil
+    end
+    local v = Value(0)
+    Skip()
+    if s:sub(pos, pos) == ";" then pos = pos + 1; Skip() end
+    if pos <= n then Fail() end
+    return v
 end
+P.Parse = function(s) local ok, v = pcall(Parse, s); if ok then return v end return nil end
 
 function P.Import(text, name)
     if type(text) ~= "string" then return nil, "Not a profile" end
     local kind, body = text:match("^%s*GPC1:(%a+):(.+)$")
     if not (kind == "feel" or kind == "controls") then return nil, "Not a profile" end
-    local code = Code(body)
-    if code:find("function") or code:find("[%a_]+%s*%(") or code:find("--", 1, true) or code:find("%[=*%[") then
-        return nil, "Not a profile"
-    end
-    local load = loadstring or load
-    local fn = load and load("return " .. body)
-    if not fn then return nil, "Not a profile" end
-    if setfenv then setfenv(fn, {}) end
-    local ok, t = pcall(fn)
-    if not ok or type(t) ~= "table" then return nil, "Not a profile" end
+    local t = P.Parse(body)
+    if type(t) ~= "table" then return nil, "Not a profile" end
     if t.feels then
         local feels = HDB().feels
         if type(feels) == "table" then for key, f in pairs(t.feels) do if feels[key] == nil then feels[key] = f end end end
