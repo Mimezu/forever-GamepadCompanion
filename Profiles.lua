@@ -562,6 +562,59 @@ function P.InUse(kind, name)
     return false
 end
 
+-- A character key's name: "Alberich-Noir" and "Alberich-Player-1-A" are Alberich
+function P.CharName(key)
+    if type(key) ~= "string" then return "?" end
+    return key:match("^([^-]+)%-") or key
+end
+
+-- The characters using a profile: { key, name, class, here } (this character first, then by name)
+function P.Users(kind, name)
+    local list, chars = {}, P.Characters()
+    for key, use in pairs(P.DB().use) do
+        if type(use) == "table" and use[kind] == name then
+            local c = chars[key]
+            list[#list + 1] = { key = key, name = P.CharName(key), class = type(c) == "table" and c.class or nil,
+                here = key == state.key }
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.here ~= b.here then return a.here end
+        if a.name ~= b.name then return a.name < b.name end
+        return a.key < b.key
+    end)
+    return list
+end
+
+-- This character's name and class (nil: no profile this session)
+function P.Me() return state.name, state.class end
+
+-- What new characters of a class start with (nil: Recommended for Feel, empty for Controls)
+function P.Start(kind, class)
+    local p = P.DB()
+    local start = kind == "feel" and p.startFeel or p.startControls
+    local name = class and start[class]
+    return name and p[kind][name] and name or nil
+end
+function P.SetStart(kind, class, name)
+    local p = P.DB()
+    if type(class) ~= "string" or (name ~= nil and not p[kind][name]) then return false end
+    local start = kind == "feel" and p.startFeel or p.startControls
+    start[class] = name
+    return true
+end
+-- The classes with a start profile of either kind
+function P.StartClasses()
+    local p, seen, list = P.DB(), {}, {}
+    for _, start in ipairs({ p.startControls, p.startFeel }) do
+        for class in pairs(start) do
+            if type(class) == "string" and not seen[class] then seen[class] = true; list[#list + 1] = class end
+        end
+    end
+    table.sort(list)
+    return list
+end
+
 -- (the game refuses ReloadUI from a pick made with the pad: not a hardware click,
 -- ADDON_ACTION_BLOCKED. A StaticPopup of ours taints Blizzard's gamepad popup path
 -- (SetPreferredGamepadInteractTarget forbidden, 2026-12-06): no popup, no ReloadUI.

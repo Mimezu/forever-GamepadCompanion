@@ -337,11 +337,32 @@ per-character tables + `profiles.before`, values written in full. Alberich-Noir 
 class's "Start here" profiles if set, else Feel = Recommended and Controls = new (Touch's own
 first-login copy as today).
 
-**UI:** two chips in the window footer: **Controls: Alberich ▾ · Feel: Alberich ▾**, each its
-own menu (same widget, a kind): the profiles (pick: switch, reloads) · **New** (Recommended or
-empty) · **Copy** · **Rename** · **Start here for new <class>** (check) · **Reset**
-(Recommended; asks) · **Delete** (not used by any character; asks) · **Share** (a text: export,
-or paste to import; your own feels it uses go with it). Tools › Profile shows the same chips.
+**UI (0.98.0): the Profiles tab** (`ProfilesPage.lua`, `/gpc profiles`). The footer chips
+**Controls: Alberich · Feel: Alberich** are status; a click opens the tab on that kind.
+
+```
+┌ This character ─────────────────┐ [ Controls | Feel ]                    ‹ 1/2 ›  Import
+│ Alberich   Warrior              │ Alberich  In use here
+│ Controls [Alberich ] Make my own│   Used by Alberich, Mime   Duplicate Rename Share Start empty
+│   Shared with Mime              │ Calm
+│ Feel     [Calm     ]            │   Unused       Use here Duplicate Rename Share Delete
+└─────────────────────────────────┘
+┌ New characters start with ──────┐ ┌ Safety copies ─────────────────────────────────────┐
+│         Controls     Feel       │ │ Alberich · daily · 3 h              Restore as copy │
+│ Warrior [Empty    ] [Recommended]│ │ Spare · deleted · 2 d               Restore as copy │
+│ Priest  [Holy     ] [Recommended]│ └────────────────────────────────────────────────────┘
+└─────────────────────────────────┘
+```
+
+- Pick on this character's plates: switch, live. **Shared with …** when other characters use
+  it; **Make my own** copies it under the character's name and switches.
+- Start rows: this class and every class with a start; Empty / Recommended = none.
+- A row selected shows its actions in the row: **Use here**, **Duplicate**, **Rename**,
+  **Share** (a text), **Delete** (no character uses it; asks; red). The one in use: **Start
+  empty** (Controls) or **Recommended** (Feel) instead (asks; red). Delete and Reset keep a
+  safety copy. **Import**: paste a shared one.
+- Pad: the window's ring reaches every row and button; A on a row opens its actions (the ring
+  on the first), B closes them; the pickers are popups.
 
 Review: round 1 BLOCK (modules keep the old table; copy-back can mix characters; keys
 misplaced: bars, cues, triggers…; Recommended drift; migration order) → v3.

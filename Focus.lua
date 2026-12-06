@@ -29,6 +29,7 @@
 --
 -- Hooks for pages: a control or any frame above it may carry gpcTry /
 -- gpcDefault (functions) or .try / .default / .switch (buttons: a MomentRow's);
+-- gpcBack = fn() -> true when B was used (Profiles: a row's actions close) before B closes the window;
 -- gpcFocusSkip = true keeps a frame out of the ring; gpcNudge = fn(dir) makes
 -- a frame one value row (focused whole, its own buttons out of the ring, left /
 -- right call it with -1 / 1; .enabled = false: skipped); Focus.SetTrigger(page,
@@ -349,7 +350,14 @@ local ACTIONS = {
     end,
     PAD2 = function()
         local top = S.TopPopup and S.TopPopup()
-        if top then top:Hide() else local w = Shell.Window(); if w then w:Hide() end end
+        if top then return top:Hide() end
+        local f = state.focus
+        while f do
+            local back = rawget(f, "gpcBack")
+            if type(back) == "function" and back() then return end
+            f = type(f.GetParent) == "function" and f:GetParent() or nil
+        end
+        local w = Shell.Window(); if w then w:Hide() end
     end,
     PAD3 = function() RowAction("try") end,
     PAD4 = function() RowAction("default") end,

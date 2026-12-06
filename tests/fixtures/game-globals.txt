@@ -121,6 +121,7 @@ IsStealthed
 IsSubmerged
 IsSwimming
 JumpOrAscendStart
+LOCALIZED_CLASS_NAMES_MALE
 Minimap
 NamePlateDriverFrame
 NUM_BAG_SLOTS

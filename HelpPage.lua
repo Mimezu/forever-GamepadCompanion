@@ -314,13 +314,14 @@ local TOPICS = {
     { key = "setup", name = "Setup", glyph = "setup", marks = 3, go = Go("setup"), points = {
         "WoW Helper: run it, Link on", "Faintest feel: just felt",
         "Resting light: between moments", "Timing: learned by WoW Helper" } },
-    { key = "profiles", name = "Profiles", glyph = "topic-profiles", marks = 2, points = {
-        "Controls: buttons, touchpad, bars", "Feel: vibration, light, sound", "New character: Recommended" } },
+    { key = "profiles", name = "Profiles", glyph = "topic-profiles", marks = 2, go = Go("profiles"), points = {
+        "Controls: buttons, touchpad, bars", "Feel: vibration, light, sound", "Safety copies: kept daily",
+        "New character: Recommended" } },
     { key = "commands", name = "Commands", glyph = "tools", commands = {
         { "/gpc", "window" }, { "/gpc moments", "moments" }, { "/gpc pad", "controller" }, { "/gpc touch", "touchpad" },
         { "/gpc bars", "bar layout" }, { "/gpc bars nudge", "move a bar without Edit Mode" }, { "/gpc light", "moments: light" }, { "/gpc rumble", "same as moments" },
         { "/gpc rumble test", "each motor" },
-        { "/gpc gestures", "gestures" }, { "/gpc setup", "setup" }, { "/gpc cards", "cards" }, { "/gpc lab", "lab, on for good" },
+        { "/gpc gestures", "gestures" }, { "/gpc setup", "setup" }, { "/gpc cards", "cards" }, { "/gpc profiles", "profiles" }, { "/gpc lab", "lab, on for good" },
         { "/gpc on | off", "my bar layout" }, { "/gpc reset", "both bar layouts" }, { "/gpc gamepad", "Blizzard options" },
         { "/gpc edit", "Edit Mode layout" }, { "/gpc help", "commands in chat" } } },
     { key = "credits", name = "Credits", glyph = "topic-credits", points = {

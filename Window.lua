@@ -248,12 +248,13 @@ function Shell.Refresh()
 end
 
 -- Each page's glyph: one set in the feel icons' style (Media\\tab-<key>), the
--- page's own icon when the file is missing
+-- page's own icon when the file is missing; def.glyph: another file of the set (Profiles: Help's topic-profiles)
 Shell.GLYPHS = { controller = true, moments = true, gestures = true, setup = true, cards = true, bars = true,
     tools = true, help = true, lab = true }
 function Shell.Glyph(tex, def, cut)
-    if Shell.GLYPHS[def.key] then
-        local ok, loaded = pcall(tex.SetTexture, tex, "Interface\\AddOns\\GamepadCompanion\\Media\\tab-" .. def.key)
+    local file = def.glyph or (Shell.GLYPHS[def.key] and ("tab-" .. def.key))
+    if file then
+        local ok, loaded = pcall(tex.SetTexture, tex, "Interface\\AddOns\\GamepadCompanion\\Media\\" .. file)
         if ok and loaded ~= false then
             if tex.SetTexCoord then tex:SetTexCoord(0, 1, 0, 1) end
             tex.gpcGlyph = true

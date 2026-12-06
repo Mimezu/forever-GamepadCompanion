@@ -10,7 +10,7 @@ Binds every button of a PlayStation pad in WoW Forever's gamepad UI, adds touchp
 
 ## Use
 
-- `/gpc` opens the window. Side tabs: Controller, Moments, Gestures, Setup, Cards, Bars, Tools, Help (Lab: Tools › Lab).
+- `/gpc` opens the window. Side tabs: Controller, Moments, Gestures, Setup, Cards, Bars, Tools, Profiles, Help (Lab: Tools › Lab).
 - Controller: click a button on the drawing, then Choose what it runs: spells, items, macros, Quick use, Halo rings, windows, pets, typed macros. Every button takes them all. Or drop one on it.
 - Hold L2 / R2 to see their layer. L3, R3, Create, Options, PS, Mute: a Hold too (WoW Helper). The touchpad's zones and settings are on the same page.
 - Moments: what the pad does when, as Feel, Light or Sound; each moment Try, Default, Edit. Patterns from Improved Forever: Vibration (MIT; licenses/).
@@ -18,6 +18,7 @@ Binds every button of a PlayStation pad in WoW Forever's gamepad UI, adds touchp
 - Bars: where the controller bars sit, and their size. Offsets from Blizzard's spot.
 - Tools: Blizzard's spellbook, macros, Edit Mode and gamepad options; spread view; window key; minimap icon.
 - Also: Esc > Options > AddOns > Gamepad Companion, and the minimap icon.
+- Profiles: each character uses a Controls and a Feel profile. Who uses which, shared ones, copies, safety copies, what new characters start with. The footer chips open it.
 - Bindings are per character; a new character starts from a copy.
 - Changes made in combat apply after combat.
 
@@ -27,7 +28,7 @@ Binds every button of a PlayStation pad in WoW Forever's gamepad UI, adds touchp
 | `/gpc bars` | Bars page |
 | `/gpc rumble` | Moments (`test`: each motor) |
 | `/gpc light` | Moments: Light |
-| `/gpc gestures`, `/gpc setup`, `/gpc cards` | Their tab |
+| `/gpc gestures`, `/gpc setup`, `/gpc cards`, `/gpc profiles` | Their tab |
 | `/gpc lab` | Lab: mixer, editor, probes |
 | `/gpc debug` | What vibrates and why |
 | `/gpc nav` | Bag cursor log |

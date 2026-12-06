@@ -756,7 +756,7 @@ local commandHelp = {
     "/gpc rumble  moments · test: each motor",
     "/gpc light  moments: light",
     "/gpc hush  on | off | resting",
-    "/gpc gestures | setup | cards  their tab",
+    "/gpc gestures | setup | cards | profiles  their tab",
     "/gpc cards why  the cards' look, each card now",
     "/gpc cards loot  the last loot rolls seen",
     "/gpc lab  tuning and probes",
@@ -875,6 +875,10 @@ SlashCmdList.GAMEPADCOMPANION = function(message)
         if not ok then Say("Not now (in combat, or no profile)")
         elseif needs then Say("Restored · /reload to apply")
         else Say("Restored") end
+        return
+    end
+    if command == "profiles" and API.OpenPage then
+        API.OpenPage("profiles")
         return
     end
     if command == "reset" then

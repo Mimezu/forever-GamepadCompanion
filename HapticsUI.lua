@@ -170,7 +170,9 @@ function HUI.Popup(anchor, title, entries, current, onPick, cols, tw, up)
     for i, e in ipairs(entries) do if e.key == current then popup.page = math.ceil(i / (cols * POPUP_ROWS)) end end
     DrawPopup()
     popup:ClearAllPoints()
-    if up then popup:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 6)
+    -- (up "down": under its anchor, a picker on the window's left side)
+    if up == "down" then popup:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -4)
+    elseif up then popup:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 6)
     else popup:SetPoint("TOPRIGHT", anchor, "TOPLEFT", -6, 8) end
     popup:SetClampedToScreen(true)
     popup:Show()

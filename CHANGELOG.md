@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.98.0 (2026-12-06)
+
+- **Profiles** tab (also `/gpc profiles`; the footer chips open it on their kind). This character: its Controls and Feel, picked from a list, live; **Shared with …** when other characters use it, and **Make my own**. New characters start with: per class. Every profile with the characters using it; select one for Use here, Duplicate, Rename, Share, Delete (only when unused). The one in use: Start empty / Recommended. **Safety copies**: Restore as copy. **Import**.
+- The footer chips are status now: the old menu grid is gone.
+
 ## 0.97.0 (2026-12-06)
 
 - Profiles switch live: picking a Controls or Feel profile applies at once, no reload. Bars, buttons, gestures, touchpad, feel, light and sounds follow. In combat the switch waits for the fight's end ("After combat").
