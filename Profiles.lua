@@ -141,13 +141,22 @@ function P.DB()
     local h = HDB()
     if type(h.profiles) ~= "table" then h.profiles = {} end
     local p = h.profiles
-    for _, k in ipairs({ "controls", "feel", "use", "startControls", "startFeel", "beforeChar" }) do
+    for _, k in ipairs({ "controls", "feel", "use", "startControls", "startFeel", "beforeChar", "kept" }) do
         if type(p[k]) ~= "table" then p[k] = {} end
     end
     return p
 end
 
 local state = { pointed = false }
+
+-- (a logout stub: only the mark; a file with buttons in it, even marked, is real)
+local function Stub(t)
+    if type(t) ~= "table" then return true end
+    for k in pairs(t) do if k ~= "profiled" and k ~= "fresh" and k ~= "version" then return false end end
+    return true
+end
+P.Stub = Stub
+
 P.state = state
 
 -- The account Feel parts as they are now (for the snapshot)
@@ -177,6 +186,76 @@ local function Free(kind, name)
     return name .. " " .. n
 end
 P.Free = Free
+
+---------------------------------------------------------------------------
+-- Kept copies: a profile is never lost. Delete, Reset and Restore keep the
+-- profile as it was; each profile in use also keeps a copy a day (as it was
+-- at login). Earlier copies brings one back under a free name.
+---------------------------------------------------------------------------
+P.KEEP_MAX = 12          -- deleted / reset / restored copies kept (newest first)
+P.DAY = 20 * 3600        -- a profile's day copy is renewed after this long
+
+local function Now() return (time or os.time)() end
+
+function P.Keep(kind, name, why)
+    local p = P.DB()
+    local data = p[kind] and p[kind][name]
+    if type(data) ~= "table" then return false end
+    local list = p.kept
+    -- (live tables: the one in use keeps what this session changed)
+    if state.pointed and state.use and state.use[kind] == name and kind == "controls"
+        and not Stub(GamepadCompanionCharDB) then
+        data = Copy(data); data.char = Copy(GamepadCompanionCharDB)
+    end
+    local entry = { kind = kind, name = name, why = why, at = Now(), data = Copy(data) }
+    if why == "day" then
+        for i = #list, 1, -1 do
+            local e = list[i]
+            if type(e) ~= "table" or (e.why == "day" and e.kind == kind and e.name == name) then table.remove(list, i) end
+        end
+    else
+        local n = 0
+        for i = 1, #list do
+            local e = list[i]
+            if type(e) == "table" and e.why ~= "day" then
+                n = n + 1
+                if n >= P.KEEP_MAX then table.remove(list, i); break end
+            end
+        end
+    end
+    table.insert(list, 1, entry)
+    return true
+end
+
+-- The day copies of the profiles in use (once a day, at login)
+local function DayCopies(use)
+    local p = P.DB()
+    for _, kind in ipairs({ "controls", "feel" }) do
+        local name, last = use[kind], nil
+        for _, e in ipairs(p.kept) do
+            if type(e) == "table" and e.why == "day" and e.kind == kind and e.name == name then last = e.at end
+        end
+        if name and p[kind][name] and (not last or Now() - last > P.DAY) then P.Keep(kind, name, "day") end
+    end
+end
+
+function P.Kept(kind)
+    local list = {}
+    for i, e in ipairs(P.DB().kept) do
+        if type(e) == "table" and e.kind == kind and type(e.data) == "table" then list[#list + 1] = { index = i, name = e.name, why = e.why, at = e.at } end
+    end
+    return list
+end
+
+-- A kept copy back as a profile of its own (never over one): its new name
+function P.BringBack(index)
+    local p = P.DB()
+    local e = p.kept[index]
+    if type(e) ~= "table" or type(e.data) ~= "table" or not p[e.kind] then return nil end
+    local name = Free(e.kind, e.name)
+    p[e.kind][name] = Copy(e.data)
+    return name, e.kind
+end
 
 ---------------------------------------------------------------------------
 -- The characters this account plays (for WoW Helper: a full feel for one character, a race, a
@@ -287,7 +366,7 @@ local function KeepNew()
     if GamepadCompanionCharDB == nil then GamepadCompanionCharDB = { version = 1, fresh = true } end
 end
 
-function P.Load(name, realm, class)
+function P.Load(name, realm, class, guid)
     if not (type(name) == "string" and name ~= "" and type(realm) == "string") then
         KeepNew()
         state.note = "Profiles: off this session (no character name yet)"
@@ -296,25 +375,35 @@ function P.Load(name, realm, class)
     local h, p = HDB(), P.DB()
     -- (the realm can come back blank at load: a blank one once made "Name-" a new character,
     -- with fresh profiles. Blank: the one realm this name is known on, else off this session)
+    if type(guid) ~= "string" or guid == "" or secret(guid) then guid = nil end
+    local function Other(u) return guid and type(u) == "table" and type(u.guid) == "string" and u.guid ~= guid end
+    local key
     if realm == "" then
-        local found
-        for k in pairs(p.use) do
+        local found, realms, n = nil, {}, 0
+        for k, u in pairs(p.use) do
             local r = type(k) == "string" and k:sub(1, #name + 1) == name .. "-" and k:sub(#name + 2)
-            if r and r ~= "" then
-                if found then found = nil; break end
-                found = r
+            if r and r ~= "" and not Other(u) then
+                if found then found = false else found = r end
             end
+            local any = type(k) == "string" and k:match("^[^-]+%-(.+)$")
+            if any and not any:find("^Player%-") and not realms[any] then realms[any] = true; n = n + 1 end
         end
-        if not found then
+        if found then
+            realm = found
+        elseif found == nil and guid and n == 1 then
+            -- (a character new to profiles: the one realm this account plays on; a same
+            -- name already there with another GUID: keyed by its own GUID)
+            realm = next(realms)
+            if Other(p.use[name .. "-" .. realm]) then key = name .. "-" .. guid end
+        else
             KeepNew()
             state.note = "Profiles: off this session (no realm yet)"
             return false
         end
-        realm = found
     end
     -- (a character keyed with a blank realm by an older version: it was this one)
     p.use[name .. "-"] = nil
-    local key = name .. "-" .. realm
+    key = key or (name .. "-" .. realm)
     state.key, state.name, state.class = key, name, class
     P.Register(key, class)
     -- (once: the account parts frozen as they were, the backup)
@@ -331,13 +420,16 @@ function P.Load(name, realm, class)
     if type(use) ~= "table" or not (p.controls[use.controls] and p.feel[use.feel]) then
         use = type(use) == "table" and use or {}
         local char = GamepadCompanionCharDB
-        local existing = type(char) == "table" and not char.profiled and not char.fresh
+        local existing = not Stub(char) and not char.fresh
         if existing then
             -- an existing character: its own tables and the account parts as they were
             p.beforeChar[key] = p.beforeChar[key] or Copy(char)
+            char.profiled, char.fresh = nil, nil
             local vibration = char.vibration
             char.vibration = nil
-            local feel = Copy(p.before.feel) or {}
+            -- (its own Feel if it played unprofiled and nobody pointed since, else the snapshot)
+            local live = not h.liveOwner and type(h.events) == "table" and next(h.events) ~= nil
+            local feel = (live and TakeFeel(h)) or Copy(p.before.feel) or {}
             feel.vibration = type(vibration) == "table" and vibration or {}
             -- (learned timings join the account's, the first one known kept)
             for _, k in ipairs(P.LEARNED) do
@@ -376,6 +468,8 @@ function P.Load(name, realm, class)
         end
         p.use[key] = use
     end
+    if guid and not use.guid then use.guid = guid end
+    DayCopies(use)
     P.Point(use)
     return true
 end
@@ -417,7 +511,9 @@ function P.Release()
     local h = HDB()
     local controls, feel = state.controls, state.feel
     -- (a module may have replaced a table: keep the live one)
-    if type(GamepadCompanionCharDB) == "table" then controls.char = GamepadCompanionCharDB end
+    -- (never a stub or a fresh file over the profile's buttons)
+    local live = GamepadCompanionCharDB
+    if not Stub(live) then controls.char = live end
     local vibration = type(controls.char.vibration) == "table" and controls.char.vibration or feel.vibration
     feel.vibration = vibration
     controls.char.vibration = nil
@@ -519,6 +615,7 @@ end
 function P.Delete(kind, name)
     local p = P.DB()
     if not p[kind][name] or P.InUse(kind, name) then return false end
+    P.Keep(kind, name, "deleted")
     p[kind][name] = nil
     local start = kind == "feel" and p.startFeel or p.startControls
     for class, n in pairs(start) do if n == name then start[class] = nil end end
@@ -530,6 +627,7 @@ function P.Reset(kind)
     local name = P.Current(kind)
     if not name or Busy() then return false end
     local p = P.DB()
+    P.Keep(kind, name, "reset")
     state.pointed = false   -- (its live tables are dropped, not saved back)
     if kind == "feel" then p.feel[name] = P.Recommended(state.class)
     else p.controls[name] = { char = { version = 1 }, bars = Copy(p.before and p.before.bars) } end
@@ -554,6 +652,8 @@ end
 function P.Restore()
     local p = P.DB()
     if not (p.before and state.use) or Busy() then return false end
+    P.Keep("feel", state.use.feel, "restored")
+    P.Keep("controls", state.use.controls, "restored")
     state.pointed = false
     local feel = Copy(p.before.feel) or {}
     local old = p.feel[state.use.feel]
@@ -752,7 +852,8 @@ frame:SetScript("OnEvent", function(_, event, arg)
         local realm = GetRealmName and GetRealmName()
         local _, class = nil, nil
         if UnitClass then _, class = UnitClass("player") end
-        local ok, err = pcall(P.Load, name, realm, class)
+        local guid = UnitGUID and UnitGUID("player")
+        local ok, err = pcall(P.Load, name, realm, class, guid)
         if not ok then state.note = "Profiles: off this session"; state.error = err end
     elseif event == "PLAYER_LOGIN" and not state.logout then
         -- (registered now, so it runs after every module's own logout work)

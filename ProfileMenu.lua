@@ -1,6 +1,6 @@
 -- The two profile chips in the window's footer (Profiles.lua): Controls and
 -- Feel, each with its own menu: the profiles (pick: switch, reloads), New,
--- Copy, Rename, For new <class>, Reset, Delete, Share.
+-- Copy, Rename, For new <class>, Reset, Delete, Earlier copies, Share.
 local _, ns = ...
 local S, Shell, HUI, P = ns.OptionsSkin, ns.Shell, ns.HapticsUI, ns.Profiles
 local M = {}
@@ -25,6 +25,14 @@ local function Confirm(anchor, title, word, fn)
         function(k) if k == "yes" then fn() end end, 2, 110, true)
 end
 
+local WHY = { day = "daily", deleted = "deleted", reset = "reset", restored = "restored" }
+local function Ago(at)
+    local s = math.max(0, (time and time() or 0) - (tonumber(at) or 0))
+    if s < 3600 then return math.floor(s / 60) .. " min" end
+    if s < 86400 then return math.floor(s / 3600) .. " h" end
+    return math.floor(s / 86400) .. " d"
+end
+
 local function ClassName()
     local name = UnitClass and UnitClass("player")
     return type(name) == "string" and name or "class"
@@ -38,7 +46,7 @@ function M.Open(kind, anchor)
     for _, name in ipairs(P.Names(kind)) do entries[#entries + 1] = { key = "use:" .. name, label = name, icon = false } end
     for _, a in ipairs({ { "new", "New" }, { "copy", "Copy" }, { "rename", "Rename" },
         { "start", P.IsStart(kind) and "Class start: on" or "Class start" },
-        { "reset", "Reset" }, { "delete", "Delete" }, { "share", "Share" } }) do
+        { "reset", "Reset" }, { "delete", "Delete" }, { "earlier", "Earlier copies" }, { "share", "Share" } }) do
         entries[#entries + 1] = { key = a[1], label = a[2], icon = false }
     end
     HUI.Popup(anchor, word, entries, "use:" .. current, function(key)
@@ -70,6 +78,16 @@ function M.Open(kind, anchor)
             HUI.Popup(anchor, "Delete", unused, nil, function(n)
                 Confirm(anchor, "Delete " .. n .. "?", "Delete", function() P.Delete(kind, n); Say("Deleted: " .. n) end)
             end, 2, 150, true)
+        elseif key == "earlier" then
+            local list = {}
+            for _, e in ipairs(P.Kept(kind)) do
+                list[#list + 1] = { key = e.index, label = e.name .. " · " .. (WHY[e.why] or e.why or "") .. " · " .. Ago(e.at), icon = false }
+            end
+            if #list == 0 then return Say("None yet", true) end
+            HUI.Popup(anchor, "Earlier copies", list, nil, function(i)
+                local made = P.BringBack(i)
+                Say(made and ("Made: " .. made) or "Gone", not made)
+            end, 1, 240, true)
         elseif key == "share" then
             local text = P.Export(kind, current)
             HUI.TextWindow("Share · paste one to add it", text, function(pasted)
