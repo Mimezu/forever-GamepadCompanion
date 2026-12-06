@@ -1200,10 +1200,10 @@ do
     c = K.EncodeCompact(bareG); c[6][3] = 4   -- (blue bit 0 is herb, bit 1 is voice; bit 2 unknown)
     assert(select(2, K.DecodeCompact(c)) == "value", "a flag this reader does not know")
     do
-        local v = { to = 6, chan = 2, normal = false, autoSend = true, rpOn = true, dirty = false }
+        local v = { to = 6, chan = 2, normal = false, autoSend = true, rpOn = true, dirty = false, chatOpen = true }
         local vc = K.EncodeCompact({ state = zero.state, voice = v })
         local vd = assert(K.DecodeCompact(vc))
-        assert(vd.voice and vd.voice.to == 6 and vd.voice.chan == 2 and not vd.voice.normal and vd.voice.autoSend and vd.voice.rpOn and not vd.voice.dirty, "voice round trip")
+        assert(vd.voice and vd.voice.to == 6 and vd.voice.chan == 2 and not vd.voice.normal and vd.voice.autoSend and vd.voice.rpOn and not vd.voice.dirty and vd.voice.chatOpen, "voice round trip")
     end
     c = K.EncodeCompact(bareG); c[#c] = nil
     assert(select(2, K.DecodeCompact(c)) == "length", "goblin line a cell short")

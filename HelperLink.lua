@@ -545,7 +545,7 @@ K.COMPACT_MIN, K.COMPACT_MAX = 17, 75
 K.COMPACT_EXT = 15   -- the hold nibble that says a second header cell follows
 K.HERB_COUNT = 28
 local CBITS = { head = 9, ext = 9, main = 89, light = 53, trig = 42, spell = 26, map = 70, node = 148, goblin = 60, world = 47,
-    herbs = 2 * K.HERB_COUNT, voice = 12, crc = 16 }
+    herbs = 2 * K.HERB_COUNT, voice = 13, crc = 16 }
 K.COMPACT_BITS = CBITS
 local CSECTIONS = { "light", "trig", "spell", "map", "node" }
 local XSECTIONS = { "goblin", "world", "herbs", "voice" }   -- the second header's flags, in order
@@ -791,6 +791,7 @@ function K.EncodeCompact(parts, into)
         Put(bits, at + 9, v.autoSend and 1 or 0, 1)
         Put(bits, at + 10, v.rpOn and 1 or 0, 1)
         Put(bits, at + 11, v.dirty and 1 or 0, 1)
+        Put(bits, at + 12, v.chatOpen and 1 or 0, 1)
         at = at + CBITS.voice
     end
     Put(bits, at, Crc16Bits(bits, at), 16)
@@ -943,6 +944,7 @@ function K.DecodeCompact(cells)
             autoSend = bits[at + 9] == 1,
             rpOn = bits[at + 10] == 1,
             dirty = bits[at + 11] == 1,
+            chatOpen = bits[at + 12] == 1,
         }
         at = at + CBITS.voice
     end
