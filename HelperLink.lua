@@ -541,14 +541,14 @@ end
 ---------------------------------------------------------------------------
 K.COMPACT_LEVELS = 8
 K.COMPACT_HEAD = { { 7, 0, 7 }, { 7, 7, 0 }, { 1, 3, 5 }, { 6, 4, 2 } }
-K.COMPACT_MIN, K.COMPACT_MAX = 17, 74
+K.COMPACT_MIN, K.COMPACT_MAX = 17, 75
 K.COMPACT_EXT = 15   -- the hold nibble that says a second header cell follows
 K.HERB_COUNT = 28
 local CBITS = { head = 9, ext = 9, main = 89, light = 53, trig = 42, spell = 26, map = 70, node = 148, goblin = 60, world = 47,
-    herbs = 2 * K.HERB_COUNT, crc = 16 }
+    herbs = 2 * K.HERB_COUNT, voice = 12, crc = 16 }
 K.COMPACT_BITS = CBITS
 local CSECTIONS = { "light", "trig", "spell", "map", "node" }
-local XSECTIONS = { "goblin", "world", "herbs" }   -- the second header's flags, in order
+local XSECTIONS = { "goblin", "world", "herbs", "voice" }   -- the second header's flags, in order
 
 -- CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, not reflected). Check value: "123456789" -> 0x29B1
 -- The bit by bit way (the reference; tests check the fast one against it)
@@ -783,6 +783,16 @@ function K.EncodeCompact(parts, into)
         for i = 1, K.HERB_COUNT do Put(bits, at + 2 * (i - 1), Int(parts.herbs[i], 2), 2) end
         at = at + CBITS.herbs
     end
+    local v = parts.voice
+    if v then
+        Put(bits, at, Int(v.to, 15), 4)
+        Put(bits, at + 4, Int(v.chan, 15), 4)
+        Put(bits, at + 8, v.normal and 1 or 0, 1)
+        Put(bits, at + 9, v.autoSend and 1 or 0, 1)
+        Put(bits, at + 10, v.rpOn and 1 or 0, 1)
+        Put(bits, at + 11, v.dirty and 1 or 0, 1)
+        at = at + CBITS.voice
+    end
     Put(bits, at, Crc16Bits(bits, at), 16)
     at = at + CBITS.crc
     local ncells = math.ceil(at / 9)
@@ -925,6 +935,17 @@ function K.DecodeCompact(cells)
         end
         at = at + CBITS.herbs
     end
+    if floor(xflags / 8) % 2 == 1 then
+        out.voice = {
+            to = Get(bits, at, 4),
+            chan = Get(bits, at + 4, 4),
+            normal = bits[at + 8] == 1,
+            autoSend = bits[at + 9] == 1,
+            rpOn = bits[at + 10] == 1,
+            dirty = bits[at + 11] == 1,
+        }
+        at = at + CBITS.voice
+    end
     return out
 end
 
@@ -981,6 +1002,21 @@ function K.HookGoblin()
     local R = GoblinRow()
     if not R or R.Changed == K.GoblinChanged then return end
     R.Changed = K.GoblinChanged
+    dirty = true
+end
+
+-- RPVoice / MimezuChat live 12-bit state (only once WoW Helper says it reads it: WowHelperData.voiceRow >= 1)
+function K.VoiceFields()
+    local d = WowHelperData
+    if not (K.Enabled() and type(d) == "table" and (tonumber(d.voiceRow) or 0) >= 1) then return nil end
+    local C = type(RPVoiceCore) == "table" and RPVoiceCore
+    if not (C and type(C.VoiceStripState) == "function") then return nil end
+    return C.VoiceStripState()
+end
+function K.HookVoice()
+    local C = type(RPVoiceCore) == "table" and RPVoiceCore
+    if not C or C.onStripChange == K.GoblinChanged then return end
+    C.onStripChange = K.GoblinChanged
     dirty = true
 end
 
@@ -1452,7 +1488,8 @@ function K.CompactParts()
         hold = K.HoldCellsOn() and K.hold or 0, check = K.CheckPixelOn() and K.checkBlue or false,
         goblin = K.GoblinFields(),
         world = K.WorldOn() and K.MapRowOn() and K.WorldOf(K.map) or nil,
-        herbs = K.NodeRowOn() and K.NodeRowV2() and K.HerbChoicesOn() and K.prefs and K.prefs.herbs or nil }
+        herbs = K.NodeRowOn() and K.NodeRowV2() and K.HerbChoicesOn() and K.prefs and K.prefs.herbs or nil,
+        voice = K.VoiceFields() }
 end
 
 -- The line on screen again (the same tables each redraw: K.DrawCompact reads the cells at once)
@@ -1478,6 +1515,7 @@ local function FillParts()
         p.world = nil
     end
     p.herbs = K.NodeRowOn() and K.NodeRowV2() and K.HerbChoicesOn() and K.prefs and K.prefs.herbs or nil
+    p.voice = K.VoiceFields()
     return p
 end
 function K.Redraw()
@@ -1624,6 +1662,7 @@ local function Build()
         if event == "ADDON_LOADED" then
             if name == addonName then K.ForgetOld(); K.AutoOn(); K.Refresh() end
             K.HookGoblin()   -- (Ten Minute Goblin, whichever loads first)
+            K.HookVoice()    -- (RPVoice, whichever loads first)
         else
             K.Layout()
         end

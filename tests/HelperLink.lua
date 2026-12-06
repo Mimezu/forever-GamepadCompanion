@@ -1197,8 +1197,14 @@ do
     assert(#c == 68 and c[5][2] == 7 and c[5][3] == 7 and c[6][2] == 6, "every row, the goblin row and the world: 68 cells, flags 1 and 2 in cell 5")
     c[6][2] = 0
     assert(select(2, K.DecodeCompact(c)) == "value", "second header without a flag")
-    c = K.EncodeCompact(bareG); c[6][3] = 2   -- (blue bit 0 is the herb flag since 0.94.1; bit 1 unknown)
+    c = K.EncodeCompact(bareG); c[6][3] = 4   -- (blue bit 0 is herb, bit 1 is voice; bit 2 unknown)
     assert(select(2, K.DecodeCompact(c)) == "value", "a flag this reader does not know")
+    do
+        local v = { to = 6, chan = 2, normal = false, autoSend = true, rpOn = true, dirty = false }
+        local vc = K.EncodeCompact({ state = zero.state, voice = v })
+        local vd = assert(K.DecodeCompact(vc))
+        assert(vd.voice and vd.voice.to == 6 and vd.voice.chan == 2 and not vd.voice.normal and vd.voice.autoSend and vd.voice.rpOn and not vd.voice.dirty, "voice round trip")
+    end
     c = K.EncodeCompact(bareG); c[#c] = nil
     assert(select(2, K.DecodeCompact(c)) == "length", "goblin line a cell short")
     -- a line without the goblin row is the first compact line, cell for cell (710e301's encoder)
@@ -1289,7 +1295,7 @@ do
     K.SetEnabled(true)
     K.MarkDirty(); K.Step(0)
     local unit = K.frame.height
-    assert(math.abs(K.frame.width - K.COMPACT_MAX * unit) < 1e-6 and K.COMPACT_MAX == 74, "74 cells wide (each herb's choice along)")
+    assert(math.abs(K.frame.width - K.COMPACT_MAX * unit) < 1e-6 and K.COMPACT_MAX == 75, "75 cells wide (with voice state)")
     local ct = K.compactTextures
     assert(math.abs(ct[2].points[1][4] - unit) < 1e-6 and ct[2].points[1][5] == 0, "cells along the line")
     local drawnCells = lineCells
@@ -1436,8 +1442,8 @@ do
         "herbs alone: dropped")
     assert(K.DecodeCompact(alone).herbs == nil, "herbs alone: none read")
     -- every section: the longest line
-    local _, most = K.CompactLength(31, 7)
-    assert(most == K.COMPACT_MAX, "74 cells at most: " .. most)
+    local _, most = K.CompactLength(31, 15)
+    assert(most == K.COMPACT_MAX, "75 cells at most: " .. most)
     -- the fixed line, for WoW Helper's test
     local t = {}
     for i, c in ipairs(cells) do t[i] = c[1] .. c[2] .. c[3] end
