@@ -174,6 +174,7 @@ end
 -- (raw button 20, unbound by default) is moved to PAD6, so the game itself
 -- tells them apart if it can. Prints each change; everything is put back.
 local rawProbing = false
+local rawFrame   -- (the probe's one frame, made on its first run)
 function Touch.RawProbe()
     if rawProbing then return end
     if settings.enabled and settings.mode == "split" then return Say("Not in Right half mode") end
@@ -206,7 +207,8 @@ function Touch.RawProbe()
     if oldTap ~= nil then SetCVarSafe(tapCVar, "1") end
     P("12 s: tap 3 times, then click 3 times")
     local watch = { PADBACK = PadIndex("PADBACK"), PAD6 = PadIndex("PAD6") }
-    local last, lastRaw, f, left = {}, {}, CreateFrame("Frame"), 12
+    rawFrame = rawFrame or CreateFrame("Frame")
+    local last, lastRaw, f, left = {}, {}, rawFrame, 12
     f:SetScript("OnUpdate", function(self, elapsed)
         left = left - elapsed
         local t = 12 - left
