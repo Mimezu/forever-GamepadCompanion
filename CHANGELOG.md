@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.93.5 (2026-12-06)
+
+- WoW Helper: reads the game with the Colorblind filter on
+
 ## 0.93.4 (2026-12-04)
 
 - WoW Helper: a strip drawn but not read is told in Send report (the unread line, once in the log)
