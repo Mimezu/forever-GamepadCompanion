@@ -209,7 +209,7 @@ local function BuildLegend(w, C)
         Call(label, "SetWordWrap", false)
         local ok, width = Call(label, "GetStringWidth")
         if ok and type(width) == "number" and width > 0 then label:SetWidth(math.ceil(width) + 2) end
-        bar.items[i] = { glyphs = glyphs, label = label, trigger = item.trigger }
+        bar.items[i] = { glyphs = glyphs, label = label, trigger = item.trigger, switch = item.switch }
         previous = label
     end
     return bar

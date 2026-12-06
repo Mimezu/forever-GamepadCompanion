@@ -224,6 +224,11 @@ current = "moments"; F.SetActive(true)
 assert(groups.label.shown and groups.glyphs[2].shown, "Moments: Groups shown")
 current = "setup"; F.SetActive(true)
 assert(not groups.label.shown and not groups.glyphs[1].shown, "a page without L2 / R2: Groups hidden")
+local onoff = items[#items - 1]
+assert(onoff.switch and onoff.label.text == "On/Off", "On/Off: the switch item")
+assert(not onoff.label.shown and not onoff.glyphs[1].shown, "a page without switches: On/Off hidden")
+current = "moments"; F.SetActive(true)
+assert(onoff.label.shown and onoff.glyphs[1].shown, "Moments: On/Off shown")
 current = "moments"
 F.SetActive(false)
 assert(not window.padTabUp.shown and not window.padTabDown.shown, "not in use: the glyphs hidden")
