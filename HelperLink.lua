@@ -577,19 +577,23 @@ end
 local function Xor8(a, b)
     return XOR4[floor(a / 16) * 16 + floor(b / 16)] * 16 + XOR4[(a % 16) * 16 + b % 16]
 end
-function K.Crc16(bytes)
+-- (the first n bytes)
+local function Crc16N(bytes, n)
     local hi, lo = 255, 255
-    for i = 1, #bytes do
+    for i = 1, n do
         local t = Xor8(hi, bytes[i])
         hi, lo = Xor8(lo, CRC_HI[t]), CRC_LO[t]
     end
     return hi * 256 + lo
 end
+function K.Crc16(bytes) return Crc16N(bytes, #bytes) end
 
+-- (one byte list for every redraw: the CRC reads only the first n)
+local crcBytes = {}
 local function Crc16Bits(bits, n)
-    local bytes = {}
-    for k = 0, math.ceil(n / 8) - 1 do bytes[k + 1] = Get(bits, k * 8, math.min(8, n - k * 8)) end
-    return K.Crc16(bytes)
+    local count = math.ceil(n / 8)
+    for k = 0, count - 1 do crcBytes[k + 1] = Get(bits, k * 8, math.min(8, n - k * 8)) end
+    return Crc16N(crcBytes, count)
 end
 
 -- The stream's length in bits (without the CRC) and the strip's cells, from the header's flags
@@ -636,7 +640,17 @@ end
 -- spell ({ seq, phase, id } or nil), map (or nil), node ({ nodes, prefs } or nil), hold 0-10,
 -- check (boolean), goblin (Ten Minute Goblin's row fields or nil), world ({ zone, east, north,
 -- known, minimap, moving } or nil) } -> cells of { r, g, b } levels 0-7
-function K.EncodeCompact(parts)
+-- into (optional, the live strip's): a list filled with this line's cells (its cell tables
+-- reused, the entries past the line cleared) and returned; without it, new tables
+local encBits = {}       -- (one bit list for every call: each bit read is written first)
+local function PutTrigSide(bits, p, a)
+    p = p or {}
+    Put(bits, a, Int(p.shape, 1023), 10)
+    Put(bits, a + 10, Value7(p.value), 7)
+    Put(bits, a + 17, Int(p.count, 15), 4)
+end
+local cellPool = {}
+function K.EncodeCompact(parts, into)
     parts = parts or {}
     -- (each herb's choice only with a version 2 node row: WoW Helper refuses it alone)
     if parts.herbs and not (parts.node and parts.node.prefs) then
@@ -644,7 +658,7 @@ function K.EncodeCompact(parts)
         for k, v in pairs(parts) do copy[k] = v end
         copy.herbs, parts = nil, copy
     end
-    local bits = {}
+    local bits = encBits
     local flags, xflags = 0, 0
     for i, name in ipairs(CSECTIONS) do
         if parts[name] then flags = flags + 2 ^ (i - 1) end
@@ -703,14 +717,8 @@ function K.EncodeCompact(parts)
     end
     row = parts.trig
     if row then
-        local function pick(p, a)
-            p = p or {}
-            Put(bits, a, Int(p.shape, 1023), 10)
-            Put(bits, a + 10, Value7(p.value), 7)
-            Put(bits, a + 17, Int(p.count, 15), 4)
-        end
-        pick(row.left, at)
-        pick(row.right, at + 21)
+        PutTrigSide(bits, row.left, at)
+        PutTrigSide(bits, row.right, at + 21)
         at = at + CBITS.trig
     end
     row = parts.spell
@@ -777,10 +785,28 @@ function K.EncodeCompact(parts)
     end
     Put(bits, at, Crc16Bits(bits, at), 16)
     at = at + CBITS.crc
-    local cells = {}
-    for i, c in ipairs(K.COMPACT_HEAD) do cells[i] = { c[1], c[2], c[3] } end
     local ncells = math.ceil(at / 9)
     for i = at, ncells * 9 - 1 do bits[i] = 0 end
+    local head = #K.COMPACT_HEAD
+    if into then
+        local total = head + ncells
+        for i = 1, total do
+            local cell = cellPool[i]
+            if not cell then cell = {}; cellPool[i] = cell end
+            if i <= head then
+                local c = K.COMPACT_HEAD[i]
+                cell[1], cell[2], cell[3] = c[1], c[2], c[3]
+            else
+                local b = (i - head - 1) * 9
+                cell[1], cell[2], cell[3] = Get(bits, b, 3), Get(bits, b + 3, 3), Get(bits, b + 6, 3)
+            end
+            into[i] = cell
+        end
+        for i = total + 1, #into do into[i] = nil end
+        return into
+    end
+    local cells = {}
+    for i, c in ipairs(K.COMPACT_HEAD) do cells[i] = { c[1], c[2], c[3] } end
     for c = 0, ncells - 1 do
         local b = c * 9
         cells[#cells + 1] = { Get(bits, b, 3), Get(bits, b + 3, 3), Get(bits, b + 6, 3) }
@@ -987,6 +1013,18 @@ end
 
 -- The map row's state (NodeCompass.lua), or nil: none. Redrawn when a field changes.
 K.map = nil
+-- The map's fields as the line carries them (a field the line shows the same: no redraw). Compared
+-- number by number, no key string built each frame; -1: an absent camera, east or north
+local mapQ, mapQFor = {}, nil
+local function MapFields(m, q)
+    q[1], q[2], q[3], q[4] = Int(m.facing, 1023), Int(m.x, 8191), Int(m.y, 8191), Int(m.radius, 1023)
+    q[5], q[6], q[7] = Int(m.yards, 1023), m.rotates and 1 or 0, Int(m.tracking, 3)
+    q[8] = m.camera and Int(m.camera, 1023) or -1
+    q[9], q[10] = Int(m.minimap, 3), Int(m.zone, 2047)
+    q[11], q[12] = m.east and Int(m.east, 65535) or -1, m.north and Int(m.north, 65535) or -1
+    q[13] = m.moving and 1 or 0
+end
+local newQ = {}
 function K.SetMap(m)
     -- (the kinds' choices with it: a pick in Setup, a skill up)
     -- (the same table as last time: nothing changed, no key to build)
@@ -998,13 +1036,18 @@ function K.SetMap(m)
         if K.map then K.map = nil; dirty = true end
         return
     end
-    local key = Int(m.facing, 1023) .. ":" .. Int(m.x, 8191) .. ":" .. Int(m.y, 8191) .. ":" .. Int(m.radius, 1023)
-        .. ":" .. Int(m.yards, 1023) .. ":" .. (m.rotates and 1 or 0) .. ":" .. Int(m.tracking, 3)
-        .. ":" .. (m.camera and Int(m.camera, 1023) or "-")
-        .. ":" .. Int(m.minimap, 3) .. ":" .. Int(m.zone, 2047) .. ":" .. (m.east and Int(m.east, 65535) or "-") .. ":" .. (m.north and Int(m.north, 65535) or "-") .. ":" .. (m.moving and 1 or 0)
-    if K.map and K.map.key == key then return end
-    K.map = { key = key, facing = m.facing, x = m.x, y = m.y, radius = m.radius, yards = m.yards, rotates = m.rotates,
+    MapFields(m, newQ)
+    if K.map and K.map == mapQFor then
+        local same = true
+        for i = 1, 13 do
+            local a, b = newQ[i], mapQ[i]
+            if a ~= b and (a == a or b == b) then same = false; break end   -- (NaN = NaN, as their text was)
+        end
+        if same then return end
+    end
+    K.map = { facing = m.facing, x = m.x, y = m.y, radius = m.radius, yards = m.yards, rotates = m.rotates,
         tracking = m.tracking, camera = m.camera, minimap = m.minimap, zone = m.zone, east = m.east, north = m.north, moving = m.moving }
+    mapQ, newQ, mapQFor = newQ, mapQ, K.map
     dirty = true
 end
 
@@ -1328,15 +1371,16 @@ end
 -- right = ... }, or nil: no row (the strip's own trigger fields only). Redrawn
 -- when a shape or count changes, or a value moves by 1/100.
 K.trig = nil
+local NO_SIDE = {}   -- (never written)
+local function TrigKey(p) p = p or NO_SIDE; return Int(p.shape, 1023) .. ":" .. Value7(p.value) .. ":" .. Int(p.count, 15) end
+local function TrigAny(p) return p and Int(p.shape, 1023) > 0 end
 function K.SetTrigRow(row)
-    local function key(p) p = p or {}; return Int(p.shape, 1023) .. ":" .. Value7(p.value) .. ":" .. Int(p.count, 15) end
-    local function any(p) return p and Int(p.shape, 1023) > 0 end
-    if row and not (any(row.left) or any(row.right)) then row = nil end
+    if row and not (TrigAny(row.left) or TrigAny(row.right)) then row = nil end
     if row == nil then
         if K.trig then K.trig = nil; dirty = true end
         return
     end
-    local k = key(row.left) .. "|" .. key(row.right)
+    local k = TrigKey(row.left) .. "|" .. TrigKey(row.right)
     if K.trig and K.trig.key == k then return end
     K.trig = { key = k, left = row.left or {}, right = row.right or {} }
     dirty = true
@@ -1411,10 +1455,34 @@ function K.CompactParts()
         herbs = K.NodeRowOn() and K.NodeRowV2() and K.HerbChoicesOn() and K.prefs and K.prefs.herbs or nil }
 end
 
--- The line on screen again
+-- The line on screen again (the same tables each redraw: K.DrawCompact reads the cells at once)
+local liveParts, liveNode, liveWorld, liveCells = {}, {}, {}, {}
+local function FillParts()
+    local p = liveParts
+    p.state, p.light, p.trig = K.state, K.LightRow(), K.trig
+    p.spell = K.SpellRowOn() and (K.spell or { seq = K.spellSeq or 0 }) or nil
+    p.map = K.MapRowOn() and K.map or nil
+    if K.NodeRowOn() then
+        liveNode.nodes, liveNode.prefs = K.nodes and K.nodes.list, K.NodeRowV2() and (K.prefs or {}) or nil
+        p.node = liveNode
+    else
+        p.node = nil
+    end
+    p.hold, p.check = K.HoldCellsOn() and K.hold or 0, K.CheckPixelOn() and K.checkBlue or false
+    p.goblin = K.GoblinFields()
+    if K.WorldOn() and K.MapRowOn() then
+        local m, w = K.map, liveWorld
+        w.zone, w.east, w.north, w.known, w.minimap, w.moving = m.zone, m.east, m.north, m.east ~= nil and m.north ~= nil, m.minimap, m.moving
+        p.world = w
+    else
+        p.world = nil
+    end
+    p.herbs = K.NodeRowOn() and K.NodeRowV2() and K.HerbChoicesOn() and K.prefs and K.prefs.herbs or nil
+    return p
+end
 function K.Redraw()
     dirty = false
-    if K.DrawCompact then K.DrawCompact(K.EncodeCompact(K.CompactParts())) end
+    if K.DrawCompact then K.DrawCompact(K.EncodeCompact(FillParts(), liveCells)) end
 end
 
 ---------------------------------------------------------------------------
