@@ -98,6 +98,21 @@ end
 local function Entry(config, role)
     for _, e in ipairs(config and config.stickConfigs or {}) do if e.stick == role then return e end end
 end
+-- The sticks back as before: everything but Movement and Camera exactly as orig, and those two
+-- each on its own stick with the game's own deadzones (or not there at all)
+local function Back(config, orig)
+    if type(config) ~= "table" then return false end
+    local none = { Movement = false, Camera = false, list = true }
+    if not Same(LH.UnswapSticks(config, none), LH.UnswapSticks(orig, none)) then return false end
+    for role, axis in pairs({ Movement = "LStickX", Camera = "RStickX" }) do
+        local e = Entry(config, role)
+        if e then
+            if e.axisX ~= axis then return false end
+            for k, v in pairs(LH.DEFAULT_STICKS[role]) do if k ~= "stick" and math.abs((tonumber(e[k]) or -1) - (tonumber(v) or 0)) > 1e-4 and k:find("dead") then return false end end
+        end
+    end
+    return true
+end
 
 ---------------------------------------------------------------------------
 -- Pure: the swap and back
@@ -162,7 +177,7 @@ Fire("PLAYER_ENTERING_WORLD")
 check(LH.IsSwapped(configs["1356:3302"]), "after a reload: still swapped")
 eq(LH.Set(false), false, "off")
 eq(cvars.GamepadCameraFollowOnStick, "0", "off: Follow camera back off")
-check(Same(configs["1356:3302"], original), "off: the pad's config exactly as before")
+check(Back(configs["1356:3302"], original), "off: the pad's config exactly as before")
 eq(GamepadCompanionHapticsDB.lazyHand.saved, nil, "off: nothing kept")
 eq(LH.CameraStick(), 2, "off: the camera's stick the right one again")
 
@@ -170,7 +185,7 @@ eq(LH.CameraStick(), 2, "off: the camera's stick the right one again")
 cvars.GamepadCameraFollowOnStick = "1"
 LH.Set(true); LH.Set(false)
 eq(cvars.GamepadCameraFollowOnStick, "1", "Follow camera on before: still on")
-check(Same(configs["1356:3302"], original), "a second round: the config as before")
+check(Back(configs["1356:3302"], original), "a second round: the config as before")
 
 ---------------------------------------------------------------------------
 -- No config of the pad's own: one made, then deleted
@@ -210,7 +225,7 @@ Fire("PLAYER_REGEN_ENABLED")
 eq(LH.On(), true, "twice in combat: as it was")
 GamepadCompanion_LazyHand()
 eq(LH.On(), false, "the key: off")
-check(Same(configs["1356:3302"], TouchConfig()), "the key off: config as before")
+check(Back(configs["1356:3302"], TouchConfig()), "the key off: config as before")
 eq(cvars.GamepadCameraFollowOnStick, "0", "the key off: Follow camera as before")
 check(printed[#printed]:find("Lazy one hand off", 1, true) ~= nil, "the key says off")
 -- off in combat, then a reload before the fight ends: applied at login
@@ -221,7 +236,7 @@ combat = false
 LH = Load()
 Fire("PLAYER_ENTERING_WORLD")
 eq(LH.On(), false, "off asked in combat, reload: off at login")
-check(Same(configs["1356:3302"], TouchConfig()), "off at login: config as before")
+check(Back(configs["1356:3302"], TouchConfig()), "off at login: config as before")
 
 ---------------------------------------------------------------------------
 -- The config replaced while on (the touchpad's mode changed): swapped again, still back exactly
@@ -231,7 +246,7 @@ configs["1356:3302"] = TouchConfig()       -- (rewritten without our entries)
 Fire("PLAYER_ENTERING_WORLD")
 check(LH.IsSwapped(configs["1356:3302"]), "replaced: swapped again")
 LH.Set(false)
-check(Same(configs["1356:3302"], TouchConfig()), "replaced: back as before")
+check(Back(configs["1356:3302"], TouchConfig()), "replaced: back as before")
 
 ---------------------------------------------------------------------------
 -- No pad at the switch: the sticks when it connects
@@ -246,7 +261,7 @@ Fire("GAME_PAD_CONNECTED")
 check(LH.IsSwapped(configs["1356:3302"]), "pad connected: swapped")
 eq(LH.SticksSwapped(), true, "pad connected: sticks swapped")
 LH.Set(false)
-check(Same(configs["1356:3302"], TouchConfig()), "pad connected: back as before")
+check(Back(configs["1356:3302"], TouchConfig()), "pad connected: back as before")
 
 ---------------------------------------------------------------------------
 -- A client without the CVar: nothing set, nothing put back
@@ -256,7 +271,7 @@ LH.Set(true)
 eq(cvars.GamepadCameraFollowOnStick, nil, "no CVar: not made")
 LH.Set(false)
 eq(cvars.GamepadCameraFollowOnStick, nil, "no CVar: still none")
-check(Same(configs["1356:3302"], TouchConfig()), "no CVar: sticks still back")
+check(Back(configs["1356:3302"], TouchConfig()), "no CVar: sticks still back")
 
 ---------------------------------------------------------------------------
 -- 0.96.0's off left the sticks swapped (SetConfig kept the entries): put back at login, and
@@ -272,24 +287,27 @@ end
 check(LH.Leftover(configs["1356:3302"]), "a leftover swap is told")
 local own = TouchConfig()
 own.stickConfigs = { { stick = "Movement", axisX = "RStickX", axisY = "RStickY" }, { stick = "Camera", axisX = "LStickX", axisY = "LStickY" } }
-check(not LH.Leftover(own), "a swap of the player's own (other deadzones) is not a leftover")
+-- (the game gives deadzones back as floats: 0.05 is 0.0500000007)
+local floats = LH.SwapSticks(TouchConfig())
+for _, e in ipairs(floats.stickConfigs) do e.deadzone = 0.25000000372529; e.deadzoneX = 0.050000000745058 end
+check(LH.Leftover(floats), "a leftover with float deadzones is told (0.96.1 missed it)")
 GamepadCompanionHapticsDB.lazyHand = {}       -- (the player's record: off)
 LH = Load()
 printed = {}
 Fire("PLAYER_ENTERING_WORLD")
-check(Same(configs["1356:3302"], TouchConfig()), "leftover at login: put back")
+check(Back(configs["1356:3302"], TouchConfig()), "leftover at login: put back")
 check(printed[#printed]:find("Sticks back", 1, true) ~= nil, "leftover at login: says so")
 -- the switch's off puts a leftover back too
 C_GamePad.SetConfig(LH.SwapSticks(TouchConfig()))
 LH.Set(false)
-check(Same(configs["1356:3302"], TouchConfig()), "leftover: off puts it back")
+check(Back(configs["1356:3302"], TouchConfig()), "leftover: off puts it back")
 -- on over a leftover: the leftover is not what off brings back
 C_GamePad.SetConfig(LH.SwapSticks(TouchConfig()))
 LH.Set(true)
 check(LH.IsSwapped(configs["1356:3302"]), "on over a leftover: swapped")
 LH.Set(false)
 check(not LH.IsSwapped(configs["1356:3302"]), "on over a leftover, then off: not swapped")
-check(Same(configs["1356:3302"], TouchConfig()), "on over a leftover, then off: as before")
+check(Back(configs["1356:3302"], TouchConfig()), "on over a leftover, then off: as before")
 -- a delete that doesn't take: the two entries written out on their own sticks
 LH.Set(true)
 deleteBroken = true
@@ -298,6 +316,18 @@ deleteBroken = false
 check(not LH.IsSwapped(configs["1356:3302"]), "delete refused: not swapped anyway")
 eq(Entry(configs["1356:3302"], "Movement").axisX, "LStickX", "delete refused: moving on the left stick")
 eq(Entry(configs["1356:3302"], "Camera").axisX, "RStickX", "delete refused: the camera on the right stick")
+configs["1356:3302"] = TouchConfig()
+-- /gpc lazy reset: written back even when GetConfig can't read the entries
+C_GamePad.SetConfig(LH.SwapSticks(TouchConfig()))
+local realGet = C_GamePad.GetConfig
+C_GamePad.GetConfig = function() return nil end
+deleteBroken = true
+LH.Reset()
+deleteBroken = false
+C_GamePad.GetConfig = realGet
+eq(Entry(configs["1356:3302"], "Movement").axisX, "LStickX", "reset, config unread: moving on the left stick")
+eq(Entry(configs["1356:3302"], "Camera").axisX, "RStickX", "reset, config unread: the camera on the right stick")
+check(type(GamepadCompanionTraceDB.lazy) == "table" and #GamepadCompanionTraceDB.lazy > 0, "the trace has lines")
 configs["1356:3302"] = TouchConfig()
 
 ---------------------------------------------------------------------------

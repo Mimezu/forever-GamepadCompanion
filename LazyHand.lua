@@ -38,7 +38,7 @@ LH.Copy = Copy
 local function Find(list, role)
     if type(list) ~= "table" then return nil end
     for i, e in ipairs(list) do
-        if type(e) == "table" and e.stick == role then return i, e end
+        if type(e) == "table" and tostring(e.stick):lower() == role:lower() then return i, e end
     end
 end
 
@@ -63,7 +63,8 @@ end
 function LH.IsSwapped(config)
     local _, m = Find(type(config) == "table" and config.stickConfigs, "Movement")
     local _, c = Find(type(config) == "table" and config.stickConfigs, "Camera")
-    return m ~= nil and c ~= nil and m.axisX == LH.SWAP_AXES.Movement[1] and c.axisX == LH.SWAP_AXES.Camera[1]
+    return m ~= nil and c ~= nil and tostring(m.axisX):lower() == LH.SWAP_AXES.Movement[1]:lower()
+        and tostring(c.axisX):lower() == LH.SWAP_AXES.Camera[1]:lower()
 end
 
 -- A copy of config with the two entries as before says (anything else as it is now)
@@ -99,18 +100,21 @@ function LH.PlainSticks(config)
     return out
 end
 
--- Whether config still has the swap this module writes (both entries exactly as made from the
--- defaults): left over from an off that didn't take (0.96.0)
-function LH.Leftover(config)
-    if not LH.IsSwapped(config) then return false end
-    for _, role in ipairs(LH.ROLES) do
-        local _, e = Find(config.stickConfigs, role)
-        local want = Copy(LH.DEFAULT_STICKS[role])
-        want.axisX, want.axisY = LH.SWAP_AXES[role][1], LH.SWAP_AXES[role][2]
-        for k, v in pairs(want) do if e[k] ~= v then return false end end
-        for k in pairs(e) do if want[k] == nil then return false end end
+-- Whether config still has the sticks swapped while off: left over from an off that didn't take
+-- (0.96.0, 0.96.1). The axes only: the game gives the deadzones back as floats (0.05 is
+-- 0.0500000007), so 0.96.1's exact match never saw the leftover
+function LH.Leftover(config) return LH.IsSwapped(config) end
+
+-- A config's stick entries in a few words (the trace)
+function LH.Describe(config)
+    if type(config) ~= "table" then return "no config" end
+    local list = config.stickConfigs
+    if type(list) ~= "table" then return "no stick list" end
+    local parts = {}
+    for _, e in ipairs(list) do
+        if type(e) == "table" then parts[#parts + 1] = tostring(e.stick) .. "=" .. tostring(e.axisX) end
     end
-    return true
+    return #list .. " sticks" .. (#parts > 0 and (": " .. table.concat(parts, " ")) or "")
 end
 
 -- The button mappings as one string (two configs told apart)
@@ -145,6 +149,16 @@ end
 local function Say(text)
     if ns.Shell and ns.Shell.IsShown and ns.Shell.IsShown() and ns.Shell.SetStatus then ns.Shell.SetStatus(text, true) end
     print("|cff80c0ffGamepad Companion:|r " .. text)
+end
+
+-- The last few switches and what the pad's config read (GamepadCompanionTraceDB.lazy, 30 lines)
+function LH.Note(text)
+    if type(GamepadCompanionTraceDB) ~= "table" then GamepadCompanionTraceDB = {} end
+    local t = GamepadCompanionTraceDB
+    if type(t.lazy) ~= "table" then t.lazy = {} end
+    local stamp = type(date) == "function" and date("%Y-%m-%d %H:%M:%S ") or ""
+    t.lazy[#t.lazy + 1] = stamp .. tostring(text)
+    while #t.lazy > 30 do table.remove(t.lazy, 1) end
 end
 
 local function InCombat() return InCombatLockdown and InCombatLockdown() and true or false end
@@ -211,33 +225,43 @@ end
 -- The pad's config back as sticks.before says. Deleted, then set again: SetConfig alone keeps
 -- stick entries a config leaves out (seen in game 2026-12-06: off left the sticks swapped). Then
 -- checked; still swapped (and not swapped before): the two entries written out on their own sticks
+-- (0.96.2: set again with Movement and Camera written out on their own sticks, the game's own
+-- values, so no kept entry can win over them; when there were none of the pad's own before, that
+-- is the same sticks as before. A config made only for this is deleted, if the game lets it go.)
 local function PutBack(device, sticks)
     if not (C_GamePad and device) then return end
-    local plan, config = LH.RestorePlan(GetConfig(device), sticks)
-    if plan == "none" then return end
-    Call(C_GamePad.DeleteConfig, device)
+    local current = GetConfig(device)
+    local plan, config = LH.RestorePlan(current, sticks)
+    local wasSwapped = LH.IsSwapped(LH.UnswapSticks({}, sticks.before))
+    local okDel = Call(C_GamePad.DeleteConfig, device)
     ApplyConfigs()
-    if plan == "set" then
-        config.configID = Copy(device)
-        Call(C_GamePad.SetConfig, config)
-        ApplyConfigs()
+    local left = GetConfig(device)
+    if plan == "delete" and not left then
+        LH.Note("back: deleted (" .. LH.Describe(current) .. ")")
+        return
     end
-    local now = GetConfig(device)
-    if LH.IsSwapped(now) and not LH.IsSwapped(LH.UnswapSticks({}, sticks.before)) then
-        local plain = LH.PlainSticks(now)
-        plain.configID = Copy(device)
-        Call(C_GamePad.SetConfig, plain)
-        ApplyConfigs()
-    end
+    if plan ~= "set" then config = left or current or Base(device) end
+    if not config then LH.Note("back: no config to set (" .. LH.Describe(current) .. ")"); return end
+    if not wasSwapped then config = LH.PlainSticks(config) end
+    config.configID = Copy(device)
+    local okSet = Call(C_GamePad.SetConfig, config)
+    ApplyConfigs()
+    LH.Note(("back: %s, delete %s, set %s; was %s; now %s"):format(plan, tostring(okDel), tostring(okSet),
+        LH.Describe(current), LH.Describe(GetConfig(device))))
 end
 
 -- A swap left over while off (an off that didn't take, 0.96.0): put back, as from a config
 -- without its own Movement and Camera entries
-local function Repair()
+local function Repair(why)
     local db = DB()
     if db.on or db.want ~= nil or InCombat() then return false end
     local id = DeviceID()
-    if not id or not LH.Leftover(GetConfig(id)) then return false end
+    local current = id and GetConfig(id)
+    if why then
+        LH.Note(("%s: pad %s, %s"):format(why, id and (tostring(id.vendorID) .. ":" .. tostring(id.productID)) or "none",
+            LH.Describe(current)))
+    end
+    if not id or not LH.Leftover(current) then return false end
     PutBack(id, { device = id, before = { Movement = false, Camera = false, list = true } })
     return true
 end
@@ -258,6 +282,8 @@ local function TurnOn()
         if saved.cvars[c.name] ~= nil then SetCV(c.name, c.value) end
     end
     saved.sticks = SwapPad()
+    local d = saved.sticks and saved.sticks.device
+    LH.Note("on: " .. (d and LH.Describe(GetConfig(d)) or "no pad"))
 end
 
 local function TurnOff()
@@ -339,10 +365,21 @@ end
 function LH.Command(arg)
     arg = (arg or ""):lower()
     local result
+    if arg == "reset" then return LH.Reset() end
     if arg == "on" then result = LH.Set(true)
     elseif arg == "off" then result = LH.Set(false)
     else result = LH.Set(not LH.Wanted()) end
     Say(Word(result))
+end
+
+-- /gpc lazy reset: off, and the sticks written back on their own sticks whatever the config reads
+function LH.Reset()
+    if InCombat() then Say("Not in combat"); return false end
+    LH.Set(false)
+    local id = DeviceID() or Copy(DUALSENSE)
+    PutBack(id, { device = id, before = { Movement = false, Camera = false, list = true } })
+    Say("Sticks back")
+    return true
 end
 
 -- The key binding (Bindings.xml)
@@ -365,5 +402,5 @@ waiter:SetScript("OnEvent", function(self, event)
         return
     end
     Reassert()
-    if Repair() then Say("Sticks back") end
+    if Repair(event == "PLAYER_ENTERING_WORLD" and "login" or nil) then Say("Sticks back") end
 end)

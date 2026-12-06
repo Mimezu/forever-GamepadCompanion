@@ -757,7 +757,7 @@ local commandHelp = {
     "/gpc nodes  node names: the trace · forget",
     "/gpc on | off  my bar layout",
     "/gpc reset  both bar layouts",
-    "/gpc lazy on | off  Lazy one hand",
+    "/gpc lazy on | off | reset  Lazy one hand",
     "/gpc gamepad  Blizzard options",
     "/gpc edit  Edit Mode layout",
 }

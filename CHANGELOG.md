@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.96.2 (2026-12-06)
+
+- Fixed: the sticks stayed swapped after Lazy one hand off (0.96.1's fix never saw the swap). Off now writes moving and the camera back on their own sticks. A swap left over is put back at login ("Sticks back"); `/gpc lazy reset` puts the sticks back by hand
+- `/gpc lazy` keeps its last 30 steps in the trace (GamepadCompanionTraceDB.lazy)
+
 ## 0.96.1 (2026-12-06)
 
 - Fixed: Lazy one hand off left the sticks swapped. The pad's config is now cleared and set again, then checked. A swap left over from 0.96.0 is put back at login ("Sticks back")
