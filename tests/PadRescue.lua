@@ -23,6 +23,49 @@ eq(new[2], "catcher=Y", "second")
 eq(#R.New({ a = "X" }, { a = "X" }), 0, "nothing new")
 eq(#R.New(nil, nil), 0, "no maps")
 
+-- TAINT READ: which stored value the binding write read
+local marks = {}   -- table -> key -> addon; marks.globals: name -> addon
+local function Secure(t, k)
+    if k == nil then local who = (marks.globals or {})[t]; return who == nil, who end
+    local who = (marks[t] or {})[k]
+    return who == nil, who
+end
+local s = R.Suspects({ { "a.x", { }, "x" }, { "global pairs", nil, "pairs" } }, Secure)
+eq(#s, 0, "all secure: none")
+local tb = {}
+marks[tb] = { OnOverbound = "Auctionator" }
+marks.globals = { unpack = "Other" }
+s = R.Suspects({ { "prev PAD1.OnOverbound", tb, "OnOverbound" }, { "global unpack", nil, "unpack" }, { "b", tb, "key" } }, Secure)
+eq(#s, 2, "two tainted")
+eq(s[1], "global unpack=Other", "sorted: the global")
+eq(s[2], "prev PAD1.OnOverbound=Auctionator", "the previous binding's method")
+s = R.Suspects({ { "boom", tb, "x" } }, function() error("no") end)
+eq(#s, 0, "an error reads as nothing")
+marks = {}
+
+local setT = { name = "Footer_9", type = "InputBindingSet", bindings = {} }
+local newB = { key = "PAD1", type = "InputFunctionBinding", set = setT, registerTypes = { "AnyDown", "AnyUp" } }
+setT.bindings.PAD1 = newB
+local oldB = { key = "PAD1", type = "InputFunctionBinding" }
+local button = { key = "PAD1", name = "InputFunctionBindingButton_PAD1" }
+local readChecks = R.ReadChecks({ "PAD1" }, { PAD1 = oldB }, { PAD1 = newB }, setT, { activeBindings = {} },
+    function(name) return name == "InputFunctionBindingButton_PAD1" and button or nil end)
+local labels = {}
+for _, c in ipairs(readChecks) do labels[c[1]] = c end
+check(labels["prev PAD1.OnOverbound"] and labels["prev PAD1.OnOverbound"][2] == oldB, "the key's binding before: its OnOverbound")
+check(labels["now PAD1.registerTypes2"] ~= nil, "the binding's register types, each")
+check(labels["now PAD1.set.name"] ~= nil, "the binding's set")
+check(labels["InputFunctionBindingButton_PAD1.key"] and labels["InputFunctionBindingButton_PAD1.key"][2] == button, "the shared button's key")
+check(labels["global InputFunctionBindingButton_PAD1"] and labels["global InputFunctionBindingButton_PAD1"][2] == nil, "the shared button's global")
+check(labels["set.bindings.PAD1"] ~= nil and labels["set PAD1.Bind"] ~= nil, "the set's bindings")
+check(labels["manager.SetNewActiveKey"] ~= nil, "the manager's method")
+check(labels["global SetOverrideBindingClick"] ~= nil and labels["global unpack"] ~= nil, "the globals it calls")
+local same = R.ReadChecks({ "PAD1" }, { PAD1 = newB }, { PAD1 = newB }, nil, nil, nil)
+local hasPrev = false
+for _, c in ipairs(same) do if c[1]:find("^prev ") then hasPrev = true end end
+check(not hasPrev, "the same binding before and now: no prev")
+eq(#R.ReadChecks(nil, nil, nil, nil, nil, nil), #R.GLOBALS, "nothing known: only the globals")
+
 -- Runtime: a stuck pad, the line, Cross bound to the /reload button -------------------------
 local combat = false
 InCombatLockdown = function() return combat end
@@ -134,9 +177,19 @@ R3.Arm()
 check(#hooks >= 13, "the writers hooked (" .. #hooks .. ")")
 check(traced[1] and traced[1].line:find("TAINT at login top.style=Old", 1, true) ~= nil, "what was tainted at login: traced")
 local before = #traced
+local oldL2 = { key = "PADLTRIGGER", type = "InputFunctionBinding" }
+local newL2 = { key = "PADLTRIGGER", type = "InputFunctionBinding" }
+manager.activeBindings = { PADLTRIGGER = oldL2 }
+local readMarks = { [oldL2] = { OnOverbound = "Spoken" } }
+issecurevariable = function(t, k)
+    if k == nil then return true end
+    local who = (readMarks[t] or {})[k]
+    return who == nil, who
+end
 fcm.FrameShown(fcm, named)
 eq(#traced, before, "nothing new: nothing traced")
 tainted["binding PADLTRIGGER"] = "Auctionator"
+manager.activeBindings = { PADLTRIGGER = newL2 }
 GamepadMode.ActivateBindingGroup({ name = "FrameControlsManagerBindings" })
 local first = traced[before + 1] and traced[before + 1].line or ""
 check(first:find("TAINT FIRST binding PADLTRIGGER=Auctionator after ActivateBindingGroup(FrameControlsManagerBindings)", 1, true) ~= nil,
@@ -145,9 +198,12 @@ check(first:find("clean after FrameShown", 1, true) ~= nil, "the last clean call
 check(not first:find("top.style", 1, true), "the old taint isn't new")
 local stack = traced[before + 2] and traced[before + 2].line or ""
 check(stack:find("TAINT STACK SomeAddon/Thing.lua:42", 1, true) ~= nil, "the caller's stack: " .. stack)
+local read = traced[before + 3] and traced[before + 3].line or ""
+check(read:find("TAINT READ prev PADLTRIGGER.OnOverbound=Spoken (1 of ", 1, true) ~= nil,
+    "the stored value read: the key's binding before, from the last clean look: " .. read)
 tainted.catcher = "Other"
 fcm.FrameHidden(fcm, named)
-eq(#traced, before + 2, "once a session")
+eq(#traced, before + 3, "once a session")
 R3.Arm()
 eq(#hooks >= 13 and #hooks < 26, true, "armed once")
 

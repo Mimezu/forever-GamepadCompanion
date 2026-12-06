@@ -17,7 +17,9 @@
 -- binding stack) read the slots (Keys.PadSlots) after each call; the first slot newly tainted is
 -- traced (errors: TAINT FIRST, TAINT STACK) with the call, its argument and the Lua stack of the
 -- caller: the addon file that really drove Blizzard's code. Once a session; reads only.
--- Pure: R.New (tests/PadRescue.lua)
+-- When the caller is Blizzard's own (so far, always), TAINT READ names the stored value the
+-- write read: the key's binding before, the set's, the shared button, the manager, a global.
+-- Pure: R.New, R.Suspects, R.ReadChecks (tests/PadRescue.lua)
 local _, ns = ...
 local R = {}
 ns.PadRescue = R
@@ -35,6 +37,72 @@ function R.New(before, now)
     return out
 end
 
+-- The stored value read (2026-12-06). Every TAINT FIRST so far came on Blizzard's own path (a
+-- bag click, the mailbox, /click quest log or professions), no addon on the stack, the binding
+-- stack's slot written clean and only the keys tainted: inside AddBindingSet's BindAll, the
+-- taint is a value it reads that some addon wrote before. Checks { label, table, key } (table
+-- nil: a global) with isSecure (issecurevariable): the tainted ones, "label=addon", sorted
+function R.Suspects(checks, isSecure)
+    local out = {}
+    for _, c in ipairs(checks or {}) do
+        local ok, secure, who
+        if c[2] == nil then ok, secure, who = pcall(isSecure, c[3])
+        else ok, secure, who = pcall(isSecure, c[2], c[3]) end
+        if ok and not secure then out[#out + 1] = ("%s=%s"):format(c[1], tostring(who or "?")) end
+    end
+    table.sort(out)
+    return out
+end
+
+-- What BindAll reads, field by field (InputBindingManager, InputFunctionBinding,
+-- InputButtonBinding, BindingSetFactory): a binding's own, its set's
+R.BINDING_FIELDS = { "Bind", "OnOverbound", "overboundCallback", "boundFunction", "registerTypes",
+    "mouseButton", "buttonToClick", "action", "key", "type", "set", "isActive" }
+R.SET_FIELDS = { "name", "type", "manager", "bindings", "stayOnTop", "treatBindsAsCore" }
+R.MANAGER_FIELDS = { "SetNewActiveKey", "AddBindingSet", "RemoveSet", "activeBindings", "bindingSetStack",
+    "coreSet", "coreBindingListenerFunctions" }
+R.GLOBALS = { "pairs", "ipairs", "unpack", "type", "error", "table", "SetOverrideBindingClick",
+    "SetOverrideBinding", "GamepadSharedUtility", "GamepadMode", "C_Timer", "CreateAndInitFromMixin",
+    "GenerateClosure", "GenerateFlatClosure", "GAMEPAD_BUTTON_ANY_DOWN", "GAMEPAD_BUTTON_ANY_DOWN_OR_UP", "UIParent" }
+
+-- The checks for keys newly tainted ({ "PAD1", ... }) after a call on set (or nil): the key's
+-- binding before (prev: key -> binding) and now (active), its shared button, the set's
+-- bindings, the manager, the globals
+function R.ReadChecks(keys, prev, active, set, manager, getGlobal)
+    local list = {}
+    local function Add(label, t, key) if type(t) == "table" then list[#list + 1] = { label, t, key } end end
+    local function Binding(label, b)
+        if type(b) ~= "table" then return end
+        for _, f in ipairs(R.BINDING_FIELDS) do Add(label .. "." .. f, b, f) end
+        local types = rawget(b, "registerTypes")
+        if type(types) == "table" then for i = 1, #types do Add(label .. ".registerTypes" .. i, types, i) end end
+        local s = rawget(b, "set")
+        if type(s) == "table" then for _, f in ipairs(R.SET_FIELDS) do Add(label .. ".set." .. f, s, f) end end
+    end
+    for _, key in ipairs(keys or {}) do
+        local before, now = (prev or {})[key], type(active) == "table" and rawget(active, key) or nil
+        if before ~= nil and before ~= now then Binding("prev " .. key, before) end
+        Binding("now " .. key, now)
+        local name = "InputFunctionBindingButton_" .. tostring(key)
+        list[#list + 1] = { "global " .. name, nil, name }
+        local button = getGlobal and getGlobal(name)
+        Add(name .. ".key", button, "key")
+        Add(name .. ".name", button, "name")
+    end
+    if type(set) == "table" then
+        for _, f in ipairs(R.SET_FIELDS) do Add("set." .. f, set, f) end
+        local bindings = rawget(set, "bindings")
+        if type(bindings) == "table" then
+            for k, b in pairs(bindings) do Add("set.bindings." .. tostring(k), bindings, k); Binding("set " .. tostring(k), b) end
+        end
+    end
+    if type(manager) == "table" then
+        for _, f in ipairs(R.MANAGER_FIELDS) do Add("manager." .. f, manager, f) end
+    end
+    for _, g in ipairs(R.GLOBALS) do list[#list + 1] = { "global " .. g, nil, g } end
+    return list
+end
+
 if not CreateFrame then return end
 
 local Keys, Sh = ns.Keys, ns.Shared
@@ -50,16 +118,42 @@ local function Name(x)
     if ok and name then return name end
     return tostring(rawget(x, "name") or rawget(x, "debugName") or "a table")
 end
+-- The bindings as they were at the last clean look (key -> binding): the "prev" of TAINT READ
+local prevBindings = {}
+local function Manager() return GamepadSharedUtility and GamepadSharedUtility.InputBindingManager end
+local function Snapshot()
+    local active = type(Manager()) == "table" and Manager().activeBindings
+    local copy = {}
+    if type(active) == "table" then for key, b in pairs(active) do copy[key] = b end end
+    prevBindings = copy
+end
+-- Which stored value the binding write read (reads only: issecurevariable)
+local function ReadSuspects(fresh, arg)
+    if type(issecurevariable) ~= "function" then return end
+    local keys = {}
+    for _, entry in ipairs(fresh) do
+        local key = entry:match("^binding (.-)=")
+        if key then keys[#keys + 1] = key end
+    end
+    local manager = Manager()
+    local active = type(manager) == "table" and manager.activeBindings or nil
+    local checks = R.ReadChecks(keys, prevBindings, active, arg, manager, function(name) return _G[name] end)
+    local found = R.Suspects(checks, issecurevariable)
+    local shown = {}
+    for i = 1, math.min(#found, 40) do shown[i] = found[i] end
+    Trace(("TAINT READ %s (%d of %d checked)"):format(#found > 0 and table.concat(shown, " ") or "none", #found, #checks))
+end
 local function Look(label, arg)
     if caught or not baseline or not (Keys and Keys.PadSlots) then return end
     local now = {}
     if not pcall(Keys.PadSlots, now) then return end
     local fresh = R.New(baseline, now)
-    if #fresh == 0 then lastClean = label; return end
+    if #fresh == 0 then lastClean = label; pcall(Snapshot); return end
     caught = true
     Trace(("TAINT FIRST %s after %s(%s); clean after %s"):format(table.concat(fresh, " "), label, Name(arg), lastClean))
     local stack = type(debugstack) == "function" and debugstack(2, 40, 0) or "?"
     Trace("TAINT STACK " .. (stack:gsub("Interface/AddOns/", ""):gsub("\n", " | ")))
+    pcall(ReadSuspects, fresh, arg)
 end
 R.Look = Look
 -- Hooked once Blizzard's gamepad code is there (login); what was tainted already is the

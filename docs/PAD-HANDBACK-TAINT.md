@@ -96,6 +96,40 @@ TAINT STACK <the caller's Lua stack: the addon file that drove Blizzard's code>
 
 A 1 s check catches a write no hook saw (its stack is ours: only the time counts).
 
+## 2026-12-06: the catcher's seven catches, and what they rule out
+
+Seven sessions caught (trace `errors`, 2026-12-01..06): five "Auctionator", one "FloatingMap"
+(after the GPC rescue reload), one more "Auctionator" on the mailbox.
+
+| Entry point (all Blizzard's own) | Set bound | Keys newly tainted |
+| --- | --- | --- |
+| mouse-down on the bag (`GLOBAL_REGION_MOUSE_DOWN` -> FocusFrame -> bag FocusGamepad), 4x | `ContainerFrameCombinedBagsFooter_<n>` | PAD1 PAD2 PAD4 PADBACK |
+| `/click` quest log (secure macro) -> WorldMap FocusQuests, 2x | `questLogTooltipBindings_91` | PAD3 PAD4 |
+| `/click` professions (secure macro) -> TabIndicators OnShow | `TabIndicatorBindings_1695` | PADLSHOULDER PADRSHOULDER |
+| mailbox opened (TurnOrAction -> PlayerInteractionFrameManager) | `InboxFooter_297` | PAD3 |
+
+- No addon file on any `TAINT STACK`: every one starts on a hardware event or a secure macro.
+- The binding stack's slot (`bindingSetStack[i]`, written one line before `bindingSet:BindAll()`
+  in `InputBindingManager:AddBindingSet`) stayed clean every time; only `activeBindings[key]`
+  went tainted. So the execution was clean up to `BindAll` and the taint is a **stored value
+  `BindAll` reads**, written earlier by some addon, not the code running at that moment.
+- `BindAll` reads: each binding's fields, its set, the key's previous binding
+  (`activeBindings[key]:OnOverbound()`, for prompts its `overboundCallback`), the shared
+  `InputFunctionBindingButton_<key>` frames, the manager's methods, globals
+  (`SetOverrideBindingClick`, `unpack`, `pairs`...).
+- Ruled out by reading Forever's UI source (Gethe/wow-ui-source `forever`): the `ah.*` fields
+  (clean at every stuck moment; the AH UI has no gamepad code), menus (private proxies,
+  `securecallfunction`), SmartNavigation clicks and its CreateFrame hook (wrapped: re-invoked
+  securely from insecure callers), StaticPopups (one fixed binding group), the modifier
+  callbacks (no addon registers), addon writes to the globals above (none found), GPC's
+  `SetOverrideBindingClick` post-hook (queues a timer only). Auctionator's own folder ships
+  only LibStub, LibCBOR, LibAHTab and LibBattlePetTooltipLine, so "Auctionator" stays the
+  LibStub stamp until a stored value says otherwise.
+- `TAINT READ` (PadRescue.lua, once a session, after TAINT FIRST, reads only) now checks each
+  value `BindAll` reads, with the key's previous binding taken from the last clean look, and
+  names the tainted ones (`prev PAD1.OnOverbound=X`, `InputFunctionBindingButton_PAD3.key=X`,
+  `global unpack=X`...). That value names the writer.
+
 ## What Companion does
 
 - `Keys.Blocked`: on the game's ADDON_ACTION_BLOCKED / FORBIDDEN for that function, the trace
