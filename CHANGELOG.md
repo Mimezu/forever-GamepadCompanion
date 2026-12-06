@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.99.1 (2026-12-06)
+
+- Spells per class: the move waits for the spellbook (no more guessing at load). A spell you know goes to your class; one you don't goes to the class another profile holds it for, else stays shared and hidden. A copied profile (Mime's copy of Alberich's) no longer hands the paladin's spells to the warrior.
+- **Bar places per class**: the stance bar and the class buttons (L1 + L2, R1 + R2), in Standard and Compact, keep a place per class. A class without its own uses the shared place, so nothing moves. Base, L2, R2, L2 + R2 and the compact bars stay shared. Moving or scaling a class bar changes it for your class only.
+
 ## 0.99.0 (2026-12-06)
 
 - **Spells per class.** A Controls profile's class spells (pad keys, touch zones, gestures, slot macros, the stance bar) are kept per class; everything else stays shared. A paladin and a warrior on one profile share the generic buttons, each with their own spells. A spell is saved to your class, any other action to the shared slot. A shared spell you don't know shows empty. Existing spells move to the class of the profile's owner, once.

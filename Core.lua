@@ -646,7 +646,7 @@ function API.SetBarOption(layer, key, value, mode)
     local range = M.bounds[key]
     local checked = M.Number(value, range[1], range[2], nil)
     if checked == nil then return false, "Not a number" end
-    M.Layout(settings, mode)[layer][key] = checked
+    M.Own(settings, mode, layer)[key] = checked
     return Save()
 end
 -- Several of a bar's settings ({ key = value }), one save: all checked before any is set
@@ -661,7 +661,7 @@ function API.SetBarOptions(layer, values, mode)
         if n == nil then return false, "Not a number" end
         checked[key] = n
     end
-    local entry = M.Layout(settings, mode)[layer]
+    local entry = M.Own(settings, mode, layer)
     for key, n in pairs(checked) do entry[key] = n end
     return Save()
 end
@@ -670,21 +670,23 @@ function API.SetClassPrompts(shown) settings.classPrompts = shown ~= false; retu
 function API.ResetBar(layer, mode)
     mode = CheckLayer(layer, mode)
     if not mode then return false, "Unknown bar" end
-    M.Layout(settings, mode)[layer] = M.Entry()
+    M.SetEntry(settings, mode, layer, M.Entry())
     return Save()
 end
 function API.ResetMode(mode)
-    local neutral = M.Normalize()
-    if mode == "compact" then settings.compact = neutral.compact else settings.bars = neutral.bars end
+    -- (the class-dependent bars: this class's own, the shared places others fall back on kept)
+    for _, layer in ipairs(mode == "compact" and M.compactLayers or M.layoutLayers) do
+        M.SetEntry(settings, mode, layer, M.Entry())
+    end
     return Save()
 end
 -- Copies stance and class buttons, plus Base <-> the compact bar, between layouts.
 function API.CopyLayout(from, to)
     local valid = { compact = true, standard = true }
     if from == to or not valid[from] or not valid[to] then return false, "Unknown layout" end
-    local source, target = M.Layout(settings, from), M.Layout(settings, to)
-    for _, layer in ipairs({ "stance", "classLeft", "classRight" }) do target[layer] = M.Copy(source[layer]) end
-    if to == "compact" then target.bars = M.Copy(source.base) else target.base = M.Copy(source.bars) end
+    local source = M.Layout(settings, from)
+    for _, layer in ipairs({ "stance", "classLeft", "classRight" }) do M.SetEntry(settings, to, layer, M.Copy(source[layer])) end
+    if to == "compact" then M.SetEntry(settings, to, "bars", M.Copy(source.base)) else M.SetEntry(settings, to, "base", M.Copy(source.bars)) end
     return Save()
 end
 function API.ResetAll()

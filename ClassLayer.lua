@@ -11,8 +11,11 @@
 -- bar value) to this class's layer, anything else (a clear too) to the shared
 -- slot, that slot cleared in this class's layer. What didn't change stays where
 -- it was stored.
--- Migration (once per profile, char.classLayer): the shared spells (and the
--- stance bar) move to the owner class's layer.
+-- Migration (once per profile, char.classLayer), only once the spellbook is read:
+-- a spell this character knows moves to its class's layer; one it doesn't know to
+-- the layer of the one other class known to hold it (another profile's class layer
+-- has it in the same slot: Heirloom's clones), else it stays shared (hidden here).
+-- The stance bar: that other class's when its values are the same, else this class's.
 local _, ns = ...
 local CL = {}
 ns.ClassLayer = CL
@@ -42,15 +45,17 @@ end
 
 local function secret(v) return issecretvalue ~= nil and issecretvalue(v) or false end
 
--- The spellbook read yet (early in a load it can be empty: then every spell counts as known).
--- No way to tell: ready
+-- The spellbook read yet: SPELLS_CHANGED seen (CL.BookRead), or spell tabs there. Early in a
+-- load it can be empty: till then every spell counts as known and nothing migrates
+CL.bookRead = false
+function CL.BookRead() CL.bookRead = true end
 function CL.Ready()
+    if CL.bookRead then return true end
     local book = _G.C_SpellBook
     local fn = book and book.GetNumSpellBookSkillLines or _G.GetNumSpellTabs
-    if type(fn) ~= "function" then return true end
+    if type(fn) ~= "function" then return false end
     local ok, n = pcall(fn)
-    if not ok or secret(n) or type(n) ~= "number" then return true end
-    return n > 0
+    return ok and not secret(n) and type(n) == "number" and n > 0 or false
 end
 
 -- Does this character know a "spell:<id>" (unknown, unreadable or the spellbook not read yet: known)
@@ -125,21 +130,49 @@ CL.Layer = Layer
 -- Migration ---------------------------------------------------------------------------------------
 function CL.Migrated(char) return type(char) == "table" and char.classLayer ~= nil end
 
--- The shared spells (and the stance bar) into owner's layer, once. false: no owner yet
-function CL.Migrate(char, owner)
+-- The one class other than mine whose layer holds value at full in another profile's char
+-- (others: a list of chars, this one left out by the caller); nil: none, or several
+function CL.Holder(others, full, value, mine)
+    local found
+    for _, char in ipairs(others or {}) do
+        if type(char) == "table" and type(char.classKeys) == "table" then
+            for class, layer in pairs(char.classKeys) do
+                if class ~= mine and type(layer) == "table" and Get(layer, full) == value then
+                    if found and found ~= class then return nil end
+                    found = class
+                end
+            end
+        end
+    end
+    return found
+end
+
+-- The shared spells (and the stance bar) into the class layers, once, the spellbook read.
+-- mine: this character's class; others: the other profiles' chars (CL.Holder). false: not now
+function CL.Migrate(char, mine, others)
     if type(char) ~= "table" or char.classLayer then return false end
-    if type(owner) ~= "string" or owner == "" then return false end
+    if type(mine) ~= "string" or mine == "" or not CL.Ready() then return false end
     for _, part in ipairs(CL.PARTS) do
         local shared = Get(char, part.path)
         if type(shared) == "table" then
             for _, path in pairs(Leaves(shared)) do
                 local v = Get(shared, path)
                 if Bound(part, v) then
-                    local layer = Layer(char, owner, true)
                     local full = { unpack(part.path) }
                     for _, k in ipairs(path) do full[#full + 1] = k end
-                    if Get(layer, full) == nil then Set(layer, full, v) end
-                    Set(shared, path, nil)
+                    local to
+                    if part.all then
+                        to = CL.Holder(others, full, v, mine) or mine
+                    elseif CL.Known(v) then
+                        to = mine
+                    else
+                        to = CL.Holder(others, full, v, mine)
+                    end
+                    if to then
+                        local layer = Layer(char, to, true)
+                        if Get(layer, full) == nil then Set(layer, full, v) end
+                        Set(shared, path, nil)
+                    end
                 end
             end
         end
@@ -227,18 +260,6 @@ function CL.Stored(char, st)
     local c = Copy(char)
     if type(c) == "table" and st then CL.Split(c, st) end
     return c
-end
-
--- The class whose spells a profile's shared slots hold: the one class of the characters using it,
--- else (several, or one not known) mine
-function CL.Owner(users, mine)
-    local class
-    for _, u in ipairs(users or {}) do
-        if type(u.class) ~= "string" then return mine end
-        if class and class ~= u.class then return mine end
-        class = u.class
-    end
-    return class or mine
 end
 
 -- The classes with spells of their own in a profile's char (sorted)

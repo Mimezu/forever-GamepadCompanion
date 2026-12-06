@@ -483,7 +483,7 @@ function P.StoredChar()
     return Copy(GamepadCompanionCharDB)
 end
 
--- The class layer on the pointed char: migrated once (the shared spells to the owner class), then
+-- The class layer on the pointed char: migrated once the spellbook is read (ClassLayer.lua), then
 -- the effective tables live (the tables the modules held refilled in place)
 local function LayerOn(controls, name)
     local CL = ns.ClassLayer
@@ -491,7 +491,13 @@ local function LayerOn(controls, name)
     if not (CL and state.class) then return end
     -- (a fault here never stops the pointing: the profile as stored, no layer this time)
     local ok, err = pcall(function()
-        if not CL.Migrated(controls.char) then CL.Migrate(controls.char, CL.Owner(P.Users("controls", name), state.class)) end
+        if not CL.Migrated(controls.char) then
+            local others = {}
+            for n, c in pairs(P.DB().controls) do
+                if n ~= name and type(c) == "table" and type(c.char) == "table" then others[#others + 1] = c.char end
+            end
+            CL.Migrate(controls.char, state.class, others)
+        end
         state.layer = CL.Resolve(controls.char, state.class, state.layerLive)
     end)
     if not ok then state.layer, state.layerError = nil, err end
@@ -767,6 +773,18 @@ function P.Switch(kind, name)
 end
 
 function P.Use(kind, name) return P.Switch(kind, name) end
+
+-- The spellbook read (SPELLS_CHANGED): a Controls profile in use not yet migrated to the class
+-- layer is, live (the modules let go and read again); in a fight, after it. true: done now
+function P.LayerAgain()
+    local CL = ns.ClassLayer
+    if not (CL and state.pointed and state.controls and state.class) then return false end
+    if CL.Migrated(state.controls.char) or not CL.Ready() then return false end
+    if Busy() then state.layerQueued = true; return false end
+    state.layerQueued = nil
+    Live("controls")
+    return true
+end
 
 -- After the fight: the switches asked for in it
 function P.RunQueued()
@@ -1054,6 +1072,7 @@ local frame = CreateFrame("Frame")
 frame:RegisterEvent("ADDON_LOADED")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+frame:RegisterEvent("SPELLS_CHANGED")
 frame:SetScript("OnEvent", function(_, event, arg)
     if event == "ADDON_LOADED" and arg == ADDON then
         P.MarkNewInstall()
@@ -1065,8 +1084,12 @@ frame:SetScript("OnEvent", function(_, event, arg)
         local ok, err = pcall(P.Load, name, realm, class, guid)
         if not ok then state.note = "Profiles: off this session"; state.error = err end
         pcall(P.MoveState)
+    elseif event == "SPELLS_CHANGED" then
+        if ns.ClassLayer then ns.ClassLayer.BookRead() end
+        pcall(P.LayerAgain)
     elseif event == "PLAYER_REGEN_ENABLED" then
         if state.queued then P.RunQueued() end
+        if state.layerQueued then pcall(P.LayerAgain) end
     elseif event == "PLAYER_LOGIN" and not state.logout then
         -- (registered now, so it runs after every module's own logout work)
         state.logout = CreateFrame("Frame")

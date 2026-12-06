@@ -87,16 +87,99 @@ function M.Normalize(raw)
     -- Minimap icon: shown unless turned off; its angle round the minimap, in degrees
     local minimap = type(raw.minimap) == "table" and raw.minimap or {}
     result.minimap = { shown = minimap.shown ~= false, angle = M.Number(minimap.angle, 0, 360, 200) }
+    -- Per class: the class-dependent bars' own places (perClass[CLASS][mode][layer])
+    result.perClass = {}
+    if type(raw.perClass) == "table" then
+        for class, modes in pairs(raw.perClass) do
+            if type(class) == "string" and M.Readable(class) and type(modes) == "table" then
+                for _, mode in ipairs(M.modes) do
+                    local saved = type(modes[mode]) == "table" and modes[mode] or nil
+                    for layer in pairs(M.perClassLayers) do
+                        if saved and type(saved[layer]) == "table" and M.IsLayer(mode, layer) then
+                            result.perClass[class] = result.perClass[class] or {}
+                            result.perClass[class][mode] = result.perClass[class][mode] or {}
+                            result.perClass[class][mode][layer] = Entry(saved[layer])
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if next(result.perClass) == nil then result.perClass = nil end
     return result
 end
 
--- Settings table for one mode: standard is `bars`, compact is `compact`.
-function M.Layout(settings, mode)
-    return mode == "compact" and settings.compact or settings.bars
+-- The class-dependent bars (each class's own stance bar and menu buttons): placed per class,
+-- a class without a place of its own takes the shared one. The other bars are shared.
+M.perClassLayers = { stance = true, classLeft = true, classRight = true }
+
+-- This character's class ("WARRIOR"), nil when not known (M.class: set by a test)
+function M.Class()
+    if M.class then return M.class end
+    if not UnitClass then return nil end
+    local ok, _, class = pcall(UnitClass, "player")
+    if ok and type(class) == "string" and M.Readable(class) then return class end
+    return nil
+end
+
+local function ModeKey(mode) return mode == "compact" and "compact" or "standard" end
+
+-- A class's own entry for a layer, or nil
+function M.ClassEntry(settings, mode, layer, class)
+    class = class or M.Class()
+    if not (class and M.perClassLayers[layer]) then return nil end
+    local per = type(settings.perClass) == "table" and settings.perClass[class]
+    local t = type(per) == "table" and per[ModeKey(mode)]
+    return type(t) == "table" and type(t[layer]) == "table" and t[layer] or nil
+end
+
+-- Settings table for one mode: standard is `bars`, compact is `compact`; this class's own
+-- entries in place of the shared ones (a view; write through M.Own / M.SetEntry)
+function M.Layout(settings, mode, class)
+    local shared = mode == "compact" and settings.compact or settings.bars
+    class = class or M.Class()
+    local per = class and type(settings.perClass) == "table" and settings.perClass[class]
+    local own = type(per) == "table" and per[ModeKey(mode)]
+    if type(own) ~= "table" or next(own) == nil then return shared end
+    local view = {}
+    for layer, entry in pairs(shared) do view[layer] = entry end
+    for layer, entry in pairs(own) do if M.perClassLayers[layer] then view[layer] = entry end end
+    return view
+end
+
+-- The entry a change to a layer writes: a class-dependent bar's this class's own (made from the
+-- shared one the first time), any other the shared one
+function M.Own(settings, mode, layer, class)
+    local shared = mode == "compact" and settings.compact or settings.bars
+    class = class or M.Class()
+    if not (class and M.perClassLayers[layer]) then return shared[layer] end
+    local mine = M.ClassEntry(settings, mode, layer, class)
+    if mine then return mine end
+    if type(settings.perClass) ~= "table" then settings.perClass = {} end
+    settings.perClass[class] = settings.perClass[class] or {}
+    local key = ModeKey(mode)
+    settings.perClass[class][key] = settings.perClass[class][key] or {}
+    mine = M.Copy(shared[layer]) or Entry()
+    settings.perClass[class][key][layer] = mine
+    return mine
+end
+
+-- A layer's entry replaced (Reset, Copy): a class-dependent bar's for this class only
+function M.SetEntry(settings, mode, layer, entry, class)
+    class = class or M.Class()
+    if class and M.perClassLayers[layer] then
+        M.Own(settings, mode, layer, class)
+        settings.perClass[class][ModeKey(mode)][layer] = entry
+        return
+    end
+    local shared = mode == "compact" and settings.compact or settings.bars
+    shared[layer] = entry
 end
 
 -- The entry that actually drives a native layer in the given mode.
 function M.Config(settings, mode, layer)
+    local mine = M.ClassEntry(settings, mode, layer)
+    if mine then return mine end
     if mode == "compact" then
         if M.barKeys[layer] and layer ~= "stance" then layer = "bars" end
         return settings.compact[layer]

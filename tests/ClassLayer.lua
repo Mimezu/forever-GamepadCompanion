@@ -117,6 +117,7 @@ local function Account()
         characters = { ["Tester-Noir"] = { n = 1, class = "PALADIN" } } }
 end
 
+local bookTabs = 4   -- (the spellbook as GetNumSpellTabs reads it at load)
 local FILES = { "Profiles.lua", "ClassLayer.lua", "Model.lua", "Shared.lua", "Core.lua", "Haptics.lua", "TouchModel.lua",
     "SlotMacros.lua", "Touchpad.lua", "Keys.lua", "Gestures.lua" }
 local ns
@@ -129,6 +130,7 @@ local function Login(name, class, guid)
     UnitName = function() return name end
     UnitClass = function() return class:sub(1, 1) .. class:sub(2):lower(), class end
     UnitGUID = function() return guid end
+    GetNumSpellTabs = function() return bookTabs end
     GamepadCompanionDB = nil
     GamepadCompanionCharDB = { profiled = 1 }
     GamepadCompanionTouchDB = { split = {} }
@@ -153,11 +155,21 @@ do
     assert(loadfile(root .. "/ClassLayer.lua"))("GamepadCompanion", cns)
     local CL = cns.ClassLayer
     check(CL.IsSpell("spell:12") and not CL.IsSpell("item:3") and not CL.IsSpell(nil), "IsSpell")
-    eq(CL.Owner({ { class = "PALADIN" } }, "WARRIOR"), "PALADIN", "owner: the one class using it")
-    eq(CL.Owner({ { class = "PALADIN" }, { class = "WARRIOR" } }, "WARRIOR"), "WARRIOR", "owner: several classes, mine")
-    eq(CL.Owner({ { class = "PALADIN" }, { name = "Old" } }, "WARRIOR"), "WARRIOR", "owner: one not known, mine")
-    eq(CL.Owner({}, "MAGE"), "MAGE", "owner: nobody yet, mine")
+    -- (the spellbook: not read yet, then read)
+    GetNumSpellTabs = nil
+    check(not CL.Ready(), "Ready: no spell tabs, no SPELLS_CHANGED: not yet")
+    GetNumSpellTabs = function() return 0 end
+    check(not CL.Ready(), "Ready: no spell tabs yet")
     known = { [1] = true }
+    check(CL.Known("spell:2"), "Known: the spellbook not read yet counts as known")
+    local early = { keys = { PAD5 = { base = "spell:1" } } }
+    check(not CL.Migrate(early, "PALADIN"), "migrate: never before the spellbook is read")
+    eq(early.keys.PAD5.base, "spell:1", "migrate: nothing moved early")
+    GetNumSpellTabs = function() return 4 end
+    check(CL.Ready(), "Ready: spell tabs there")
+    GetNumSpellTabs = nil
+    CL.BookRead()
+    check(CL.Ready(), "Ready: SPELLS_CHANGED seen")
     check(CL.Known("spell:1") and not CL.Known("spell:2"), "Known: IsPlayerSpell")
     check(CL.Known("text:/wave"), "Known: not a spell")
     local was = IsPlayerSpell
@@ -166,11 +178,6 @@ do
     IsPlayerSpell = nil
     check(CL.Known("spell:2"), "Known: no API counts as known")
     IsPlayerSpell = was
-    GetNumSpellTabs = function() return 0 end
-    check(CL.Known("spell:2"), "Known: the spellbook not read yet counts as known")
-    GetNumSpellTabs = function() return 4 end
-    check(not CL.Known("spell:2"), "Known: the spellbook read")
-    GetNumSpellTabs = nil
     known = nil
     -- a char migrated: only spells (and the stance bar) move, the rest stays
     local char = { keys = { PAD5 = { base = "spell:1", lt = "text:/wave" } }, padBars = { on = true, stance = { [1] = 73 } } }
@@ -182,7 +189,21 @@ do
     eq(char.padBars.on, true, "migrate: the bars' switch stays shared")
     eq(next(char.padBars.stance), nil, "migrate: no stance bar shared")
     check(not CL.Migrate(char, "WARRIOR"), "migrate: once")
-    check(not CL.Migrate({}, nil), "migrate: no owner, waits")
+    check(not CL.Migrate({}, nil), "migrate: no class, waits")
+    -- a spell not known here: the one other class holding it in another profile's layer, else shared
+    known = { [1] = true }
+    local other = { classKeys = { PALADIN = { keys = { PAD5 = { base = "spell:2" } }, padBars = { stance = { [1] = 73 } } } } }
+    local clone = { keys = { PAD5 = { base = "spell:2" }, PADSOCIAL = { base = "spell:3" }, PADSYSTEM = { base = "spell:1" } },
+        padBars = { stance = { [1] = 73, [2] = 40 } } }
+    check(CL.Migrate(clone, "WARRIOR", { other }), "clone: migrated")
+    eq(clone.classKeys.PALADIN.keys.PAD5.base, "spell:2", "clone: an unknown spell to the class holding it")
+    eq(clone.keys.PADSOCIAL.base, "spell:3", "clone: an unknown spell nobody holds stays shared")
+    eq(clone.classKeys.WARRIOR.keys.PADSYSTEM.base, "spell:1", "clone: a known spell to my class")
+    eq(clone.classKeys.PALADIN.padBars.stance[1], 73, "clone: the same stance value to the class holding it")
+    eq(clone.classKeys.WARRIOR.padBars.stance[2], 40, "clone: another stance value mine")
+    eq(CL.Holder({ other, { classKeys = { MAGE = { keys = { PAD5 = { base = "spell:2" } } } } } }, { "keys", "PAD5", "base" }, "spell:2", "WARRIOR"),
+        nil, "Holder: two classes hold it: none")
+    known = nil
     -- an unknown shared spell: empty here, kept in the shared slot
     char.keys.PADSYSTEM = { base = "spell:99" }
     known = { [1] = true }
@@ -307,6 +328,77 @@ P, Keys = ns.Profiles, ns.Keys
 eq(Keys.Get("PADSOCIAL", "base"), "spell:9", "paladin again: his spell")
 eq(Keys.Get("PADFORWARD", "lt"), "text:/roar", "paladin again: the warrior's shared action")
 eq(Keys.Get("PADFORWARD", "base"), "spell:10", "paladin again: his spell over the shared")
+
+-- 7. Heirloom's clone: Mime's copy of Alberich's controls ---------------------------------------
+local function Paladin()
+    return { char = { version = 1, keys = { PADLSTICK = { both = "spell:465" }, PADRSTICK = { both = "spell:465", base = "text:/wave" },
+        PAD5 = { base = "spell:635" } }, gestures = { [1] = "spell:19740" } }, bars = { version = 2 } }
+end
+local function CloneAccount()
+    GamepadCompanionHapticsDB = { version = 8, profiles = { version = 1, before = { feel = {}, bars = {} },
+        controls = { Alberich = Paladin(), ["Mime Silverstring"] = Paladin() },
+        feel = { Alberich = { events = {}, vibration = {} } },
+        use = { ["Alberich-Noir"] = { controls = "Alberich", feel = "Alberich", guid = "Player-1-A" },
+            ["Mime-Noir"] = { controls = "Mime Silverstring", feel = "Alberich", guid = "Player-1-B" } },
+        startControls = {}, startFeel = {}, beforeChar = { ["Mime-Noir"] = { version = 1 } }, kept = {} },
+        learned = {}, ui = {},
+        characters = { ["Alberich-Noir"] = { n = 1, class = "PALADIN" }, ["Mime-Noir"] = { n = 2, class = "WARRIOR" } } }
+end
+local PALADIN_KNOWS = { [465] = true, [635] = true, [19740] = true }
+local WARRIOR_KNOWS = { [6673] = true, [78] = true }
+
+-- a. Mime first, the spellbook read only after the load: nothing moves till SPELLS_CHANGED;
+-- then the paladin's spells (no class layer holds them yet) stay shared, hidden for her
+CloneAccount()
+states = {}
+ns = nil
+known, bookTabs = WARRIOR_KNOWS, 0
+local alberichBefore = Copy(GamepadCompanionHapticsDB.profiles.controls.Alberich)
+Fire = Login("Mime", "WARRIOR", "Player-1-B")
+P, Keys, G = ns.Profiles, ns.Keys, ns.Gestures
+local clone = P.DB().controls["Mime Silverstring"]
+eq(clone.char.classLayer, nil, "clone, book not read: not migrated at load")
+Fire("SPELLS_CHANGED")
+eq(clone.char.classLayer, 1, "clone: migrated at SPELLS_CHANGED")
+eq(Keys.Get("PADLSTICK", "both"), nil, "clone: the paladin's spell hidden for the warrior")
+eq(Keys.Get("PAD5", "base"), nil, "clone: the paladin's seal hidden")
+eq(G.Get(1), nil, "clone: the paladin's gesture hidden")
+eq(Keys.Get("PADRSTICK", "base"), "text:/wave", "clone: the shared action")
+P.Release()
+check(#ns.ClassLayer.Classes(clone.char) == 0, "clone: no class layer with spells (no WARRIOR spells)")
+eq(clone.char.keys.PADLSTICK.both, "spell:465", "clone: the paladin's spell kept shared")
+local same, where = Same(alberichBefore, P.DB().controls.Alberich)
+check(same, "clone: Alberich's profile untouched (" .. tostring(where) .. ")")
+
+-- b. Alberich first (his own profile: his spells to PALADIN), then Mime: the clone's paladin spells
+-- go to the PALADIN layer the other profile shows, none to WARRIOR
+CloneAccount()
+states = {}
+ns = nil
+known, bookTabs = PALADIN_KNOWS, 4
+Login("Alberich", "PALADIN", "Player-1-A")
+P, Keys = ns.Profiles, ns.Keys
+eq(Keys.Get("PADLSTICK", "both"), "spell:465", "Alberich: his spell live")
+P.Release()
+local alb = P.DB().controls.Alberich
+eq(alb.char.classKeys.PALADIN.keys.PADLSTICK.both, "spell:465", "Alberich: his spell in the PALADIN layer")
+eq(alb.char.keys.PADRSTICK.base, "text:/wave", "Alberich: the shared action stays shared")
+alberichBefore = Copy(alb)
+known = WARRIOR_KNOWS
+Login("Mime", "WARRIOR", "Player-1-B")
+P, Keys, G = ns.Profiles, ns.Keys, ns.Gestures
+eq(Keys.Get("PADLSTICK", "both"), nil, "Mime after Alberich: the paladin's spell hidden")
+eq(G.Get(1), nil, "Mime after Alberich: the paladin's gesture hidden")
+eq(Keys.Get("PADRSTICK", "base"), "text:/wave", "Mime after Alberich: the shared action")
+P.Release()
+clone = P.DB().controls["Mime Silverstring"]
+eq(clone.char.classKeys.WARRIOR, nil, "Mime after Alberich: no WARRIOR layer")
+eq(clone.char.classKeys.PALADIN.keys.PADLSTICK.both, "spell:465", "Mime after Alberich: the spell to the PALADIN layer")
+eq(clone.char.classKeys.PALADIN.gestures[1], "spell:19740", "Mime after Alberich: the gesture to the PALADIN layer")
+check((clone.char.keys.PADLSTICK or {}).both == nil, "Mime after Alberich: nothing paladin shared")
+same, where = Same(alberichBefore, P.DB().controls.Alberich)
+check(same, "Mime after Alberich: Alberich's profile untouched (" .. tostring(where) .. ")")
+known = nil
 
 if failures > 0 then io.write(failures, " failures\n"); os.exit(1) end
 io.write("ClassLayer: ", checks, " checks, 0 failures\n")
