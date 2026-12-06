@@ -210,8 +210,9 @@ button:SetAttribute("*type-e", "macro")
 button:SetAttribute("*macrotext-e", "/targetenemy")
 SecureHandlerWrapScript(button, "OnClick", button, PB.SNIPPET)
 if RegisterStateDriver then RegisterStateDriver(button, "bars", PB.STATES) end
--- (each press, after the click: what the snippet picked and what the slot holds)
+-- (each press, after the click: what the snippet picked and what the slot holds; /gpc trace)
 button:HookScript("OnClick", function(self, b, down)
+    if not (Sh and Sh.Tracing and Sh.Tracing()) then return end
     local id = self:GetAttribute("*action-a")
     local kind, what = nil, nil
     if type(id) == "number" then kind, what = GetActionInfo(id) end
@@ -348,8 +349,9 @@ function PB.Apply()
     return true
 end
 
--- (the trace: GamepadCompanionTraceDB.padbars, read after a /reload; to go once the bars are checked)
+-- (the trace: GamepadCompanionTraceDB.padbars, read after a /reload; only while /gpc trace is on)
 function PB.Trace(line)
+    if not (Sh and Sh.Tracing and Sh.Tracing()) then return end
     if ns.Keys and ns.Keys.Trace then pcall(ns.Keys.Trace, line, "padbars") end
 end
 

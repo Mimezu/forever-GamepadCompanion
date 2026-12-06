@@ -191,6 +191,7 @@ events:SetScript("OnEvent", function() B.Hook() end)
 -- OnUpdate, while the bag is open in the gamepad UI: nothing is written to,
 -- hooked or called in SmartNavigation (a value of ours read by it would
 -- taint it). Kept in GamepadCompanionCharDB.navLog (last 150) across /reload.
+-- Off unless /gpc trace is on.
 ---------------------------------------------------------------------------
 do
     local MAX = 150
@@ -438,6 +439,11 @@ do
 
     watcher:SetScript("OnUpdate", OnUpdate)
     B.Watch = OnUpdate
+    -- (it records only while /gpc trace is on)
+    local function TraceSwitch(on) if on then watcher:Show() else watcher:Hide() end end
+    TraceSwitch(Sh.Tracing and Sh.Tracing())
+    if Sh.OnTracing then Sh.OnTracing(TraceSwitch) end
+    B.watcher = watcher   -- (tests)
 
     -- /gpc nav: summary in chat. /gpc nav clear: start over
     function B.Report(clear)

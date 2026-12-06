@@ -214,5 +214,12 @@ check(printed[1] and printed[1]:find("1 off grid"), "report counts it")
 B.Report(true)
 eq(#GamepadCompanionCharDB.navLog, 0, "clear")
 
+-- The recorder runs only while /gpc trace is on (off by default)
+check(not B.watcher.shown, "trace off: the recorder's frame hidden")
+ns.Shared.SetTracing(true)
+check(B.watcher.shown and GamepadCompanionTraceDB.on == true, "trace on: the recorder runs")
+ns.Shared.SetTracing(false)
+check(not B.watcher.shown and GamepadCompanionTraceDB.on == nil, "trace off again: hidden")
+
 io.write(("BagGrid: %d checks, %d failures\n"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

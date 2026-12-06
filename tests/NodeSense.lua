@@ -69,7 +69,8 @@ end }
 C_SkillInfo = { GetNumSkillLines = function() return 1 end, GetSkillLineInfo = function() return { name = "Mining", rank = 180 } end }
 local char = {}
 local sent
-local ns = { Shared = { CharDB = function() return char end },
+local tracing = true   -- (/gpc trace on: the probes as before; off: tested at the end)
+local ns = { Shared = { CharDB = function() return char end, Tracing = function() return tracing end },
     NodeCompass = { tracking = 1, Row = function() return { yards = 467 } end, Yards = function() return 467 end },
     HelperLink = { SetNodes = function(list) sent = list end } }
 assert(loadfile(root .. "/NodeSense.lua"))("GamepadCompanion", ns)
@@ -380,6 +381,35 @@ do
     check(points > 0, "the searches come back afterwards")
     Minimap.UpdateMouseoverAtPoint = was
     Minimap.IsMouseOver = wasOver
+end
+
+-- /gpc trace off (the default): no cursor or hover line written, no cursor probe; the helper's
+-- hovers still wake the minimap and stop a sweep
+do
+    tracing = false
+    GamepadCompanionTraceDB = {}
+    Minimap.GetLeft = function() return 1150 / MM.es end
+    Minimap.GetBottom = function() return 20 / MM.es end
+    GameTooltip = { IsShown = function() return false end, GetOwner = function() return UIParent end }
+    local soft = {}
+    local was = Minimap.SetUsingSoftCursor
+    Minimap.SetUsingSoftCursor = function(_, on) soft[#soft + 1] = on end
+    local cx, cy = 682, 461
+    GetCursorPosition = function() return cx, cy end
+    S.WatchMinimapCursor()
+    cx, cy = 1250, 120
+    S.WatchMinimapCursor()
+    check(soft[1] == true and soft[#soft] == false, "trace off: arriving still wakes the minimap")
+    cx, cy = 682, 461
+    S.WatchMinimapCursor()
+    for _ = 1, 30 do clock = clock + 1; S.CursorProbe(); driver.onUpdate(driver, 1 / 60) end
+    eq(GamepadCompanionTraceDB.cursor, nil, "trace off: no cursor lines")
+    eq(GamepadCompanionTraceDB.hovers, nil, "trace off: no hover lines")
+    tracing = true
+    cx, cy = 1250, 120
+    S.WatchMinimapCursor()
+    eq(#(GamepadCompanionTraceDB.hovers or {}), 1, "trace on again: the hover lines back")
+    Minimap.SetUsingSoftCursor = was
 end
 
 io.write(("NodeSense: %d checks, %d failures\n"):format(checks, failures))

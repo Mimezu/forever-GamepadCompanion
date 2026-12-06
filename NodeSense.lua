@@ -675,14 +675,18 @@ local function Step()
         return
     end
     calibrated, calibratedTold = false, false
-    local m = Measure()
-    if not m then return end
+    -- (no sweep due: back before measuring the minimap)
     local now = Now()
     if not sweep then
         if now < quietUntil then return end
         local known = Store().reading
         if known and now < nextAt then return end
         if not known and (not S.SEARCH or now < searchAt) then return end
+    end
+    local m = Measure()
+    if not m then return end
+    if not sweep then
+        local known = Store().reading
         local NCm = NC.Row and NC.Row()
         -- (the way of hovering is unknown: the soft cursor on or off, and the names read at
         -- once or a frame after the point moved, the minimap working them out in its own
@@ -842,10 +846,13 @@ function S.Command(rest)
     for i = math.max(1, #t - 12), #t do print(t[i]) end
 end
 
+-- (the cursor probe and the hover lines: only while /gpc trace is on; the minimap is woken
+-- for the helper's hovers either way)
+local function Tracing() return Sh ~= nil and Sh.Tracing ~= nil and Sh.Tracing() end
 local driver = CreateFrame("Frame")
 driver:SetScript("OnUpdate", function()
     Step()
-    if S.CursorProbe then S.CursorProbe() end
+    if S.CursorProbe and Tracing() then S.CursorProbe() end
     if S.WatchMinimapCursor then S.WatchMinimapCursor() end
 end)
 
@@ -880,6 +887,7 @@ do
         while #l > cap do table.remove(l, 1) end
     end
     local function Line(text, hover)
+        if not Tracing() then return end
         if type(GamepadCompanionTraceDB) ~= "table" then GamepadCompanionTraceDB = {} end
         local line = ("%s %s"):format(Get(date, "!%H:%M:%S") or "-", text)
         Add("cursor", line, 400)

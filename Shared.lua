@@ -13,6 +13,23 @@ function Sh.CharDB()
     return GamepadCompanionCharDB
 end
 
+-- Trace probes (/gpc trace) ----------------------------------------------------
+-- The diagnostic recorders (the cursor and minimap hover lines, the bag cursor
+-- log, the pad bars' presses) run only while on. Off by default; the switch is
+-- GamepadCompanionTraceDB.on (account-wide, kept across reloads).
+function Sh.Tracing()
+    local t = GamepadCompanionTraceDB
+    return type(t) == "table" and t.on == true
+end
+local traceListeners = {}
+-- fn(on): called when the switch changes
+function Sh.OnTracing(fn) traceListeners[#traceListeners + 1] = fn end
+function Sh.SetTracing(on)
+    if type(GamepadCompanionTraceDB) ~= "table" then GamepadCompanionTraceDB = {} end
+    GamepadCompanionTraceDB.on = on and true or nil
+    for _, fn in ipairs(traceListeners) do pcall(fn, on and true or false) end
+end
+
 -- Layers -----------------------------------------------------------------------
 -- The gamepad UI sends L2 as Shift and R2 as Ctrl (GamepadConstants.lua)
 Sh.LAYERS = { "base", "lt", "rt", "both" }

@@ -750,6 +750,7 @@ local commandHelp = {
     "/gpc lab  tuning and probes",
     "/gpc debug  why it vibrates",
     "/gpc perf  Moments timing",
+    "/gpc trace  probes · on | off",
     "/gpc nav  bag cursor log",
     "/gpc flights  quests to flight paths",
     "/gpc ore mithril | any  node arrows: looking for",
@@ -796,6 +797,15 @@ SlashCmdList.GAMEPADCOMPANION = function(message)
         if type(lines) == "table" and #lines > 0 then for _, line in ipairs(lines) do print(line) end
         else Say("no flight map opened yet") end
         if type(log) == "table" then for _, line in ipairs(log) do print(line) end end
+        return
+    end
+    -- trace: the diagnostic probes (cursor and hover lines, bag cursor log, pad bars' presses)
+    if command == "trace" and ns.Shared and ns.Shared.SetTracing then
+        local want = rest:lower()
+        local on
+        if want == "on" then on = true elseif want == "off" then on = false else on = not ns.Shared.Tracing() end
+        ns.Shared.SetTracing(on)
+        Say(on and "Trace on" or "Trace off")
         return
     end
     if command == "nav" and ns.BagGrid then
