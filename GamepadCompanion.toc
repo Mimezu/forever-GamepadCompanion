@@ -115,5 +115,3 @@ CardsPage.lua
 GesturesPage.lua
 Picker.lua
 ControllerWindow.lua
-# TEMP: PerfProbe timing, remove (never commit)
-PerfProbeExpose.lua
