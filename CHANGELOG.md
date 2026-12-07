@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.100.1 (2026-12-06)
+
+- Fix: R3 pinged instead of opening Halo's ring (in combat, on a mount). A pad key a Halo ring opens on is left to Halo when Halo can run all of ours on it (L2 / R2 layers: plain actions); before, ours could end up on top with Base = the game's ping.
+
 ## 0.100.0 (2026-12-06)
 
 - **Gathering skills**: a small widget for Mining, Herbalism and Skinning, kin to the fishing float. The trade's mark in a brass rim, its name, a bar to the cap and the count. Shows while you gather (the cast, then its loot) and a few seconds after; a point keeps it a moment longer. At a trainer's cap: "Train to learn more".

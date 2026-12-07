@@ -339,6 +339,34 @@ Keys.OnChange(function()
 end)
 local function Notify() for _, callback in ipairs(listeners) do pcall(callback) end end
 
+-- A bare pad key a Halo ring of this character opens on (R3: Supplies), with nothing of ours
+-- Halo can't run itself (no Base, no Hold, every trigger layer a plain macro it passes on):
+-- the key is Halo's alone. Bound by us too, the newer binding won: our Base is the game's
+-- command, so R3 pinged instead of opening the ring (warrior's L2 + R2 + R3, 0.99.0 class layer)
+function Keys.HaloHolds(key)
+    if not ALLOWED[key] or Keys.Get(key, "base") or Keys.Get(key, "hold") then return false end
+    local ringHere = false
+    for _, ring in ipairs(Sh.HaloRings()) do
+        if ring.padKey == key then ringHere = true; break end
+    end
+    if not ringHere then return false end
+    for _, layer in ipairs(Sh.LAYERS) do
+        if layer ~= "base" and layer ~= "hold" and Keys.Get(key, layer) and not Keys.LayerMacro(key, layer) then
+            return false
+        end
+    end
+    return true
+end
+-- Which keys Halo holds now ("" none): Apply again when it changes (rings edited, character)
+function Keys.HaloSignature()
+    local list = {}
+    for _, ring in ipairs(Sh.HaloRings()) do
+        if type(ring.padKey) == "string" and ALLOWED[ring.padKey] then list[#list + 1] = ring.padKey end
+    end
+    table.sort(list)
+    return table.concat(list, ",")
+end
+
 local function HasLayer(key)
     for _, layer in ipairs(Keys.SLOTS) do
         if layer ~= "base" and Keys.Get(key, layer) then return true end
@@ -477,6 +505,8 @@ function Keys.Apply()
         -- (given back after a function: our click still, Base the game's command)
         if not mode and onOwner.native[key] then mode = "click" end
         want[key] = mode == "click" and "click" or fn
+        -- (a key Halo holds: left to Halo, which runs our trigger layers on it)
+        if want[key] == "click" and Keys.HaloHolds(key) then want[key] = nil; mode = nil end
         -- (Base empty on a click: the game's own command through a chord)
         local c = game[key]
         if mode == "click" and not Keys.Get(key, "base") and c ~= "" and not Keys.HELPER[c] and not listed[c] then
@@ -843,6 +873,16 @@ events:SetScript("OnEvent", function(_, event, arg, msg)
     -- (the stuck pad found by its mark every few seconds, out of combat: said once per addon)
     if event == "PLAYER_LOGIN" and C_Timer and C_Timer.NewTicker then
         C_Timer.NewTicker(5, function() if not (InCombatLockdown and InCombatLockdown()) then pcall(Keys.PadHealth) end end)
+    end
+    -- (Halo's ring keys change: the keys it holds bound again, ours given back or let go)
+    if event == "PLAYER_LOGIN" and type(_G.Halo) == "table" and type(_G.Halo.On) == "function" then
+        local seen = Keys.HaloSignature()
+        pcall(_G.Halo.On, "compiled", function()
+            local now = Keys.HaloSignature()
+            if now == seen then return end
+            seen = now
+            Keys.Apply()
+        end)
     end
     if event == "PLAYER_ENTERING_WORLD" then Release() end
     if event == "PLAYER_REGEN_ENABLED" then

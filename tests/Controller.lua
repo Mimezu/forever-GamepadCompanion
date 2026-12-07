@@ -612,6 +612,28 @@ eq(overrides["SHIFT-PADLSTICK"], nil, "no Shift binding (Forever's bar keeps L2)
 eq(API.PadLayerMacro("PADLSTICK", "lt"), "/wave", "L2 + L3 macro for Halo")
 eq(API.PadLayerMacro("PADLSTICK", "base"), nil, "Base never handed to Halo")
 eq(API.PadLayerMacro("PADLSTICK", "rt"), nil, "no action: nothing")
+-- A Halo ring of this character on the key, nothing of ours Halo can't run: the key is Halo's
+-- (bound by us too, our Base, the game's ping on R3, won over the ring)
+do
+    local base = Keys.Get("PADLSTICK", "base")
+    Keys.Set("PADLSTICK", "base", nil)
+    local rings = Halo.db.rings
+    rings[#rings + 1] = { id = 9, name = "Supplies", padKey = "PADLSTICK", slices = {} }
+    check(Keys.HaloHolds("PADLSTICK"), "ring on the key, only plain trigger layers: Halo's")
+    Keys.Apply()
+    check(not (overrides.PADLSTICK and overrides.PADLSTICK.action == "CLICK GamepadCompanionKeys:p3"),
+        "not bound by us: Halo's ring opens, its press passes L2 + L3 to us")
+    Keys.Set("PADLSTICK", "hold", "text:/cheer")
+    check(not Keys.HaloHolds("PADLSTICK"), "a Hold Halo can't run: ours again")
+    Keys.Set("PADLSTICK", "hold", nil)
+    rings[#rings].owner = "alt"
+    check(not Keys.HaloHolds("PADLSTICK"), "another character's ring: ours")
+    rings[#rings] = nil
+    check(not Keys.HaloHolds("PADLSTICK"), "no ring: ours")
+    Keys.Set("PADLSTICK", "base", base)
+    Keys.Apply()
+    eq(overrides.PADLSTICK and overrides.PADLSTICK.action, "CLICK GamepadCompanionKeys:p3", "bound by us again")
+end
 -- Blizzard takes the key back: put back next frame
 overrides.PADLSTICK = { owner = UIParent, action = "TOGGLEAUTORUN" }
 for _, fn in ipairs(hooks.SetOverrideBinding or {}) do fn(UIParent, true, "PADLSTICK", "TOGGLEAUTORUN") end
