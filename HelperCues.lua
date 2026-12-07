@@ -81,6 +81,12 @@ C.UNNUMBERED = { fishNibble = true, emoteVoice = true, nodeFound = true, nodeTra
 -- here, so their numbers lie past the strip's 7 bits (128 and up: never on the wire). Exported
 -- with the others (ExportMoments); a full feel of WoW Helper's can take each over, as any moment
 C.HELPER_MOMENTS = { nodeFound = 128, nodeTracked = 129 }
+-- Moments sent from here with numbers past the strip's 7 bits (130 and up): their number rides the
+-- compact line's moment section, only to a WoW Helper that reads it (HelperLink K.WideMomentOn,
+-- WowHelperData.momentRow >= 1); an older one gets their cue with no number. APPEND ONLY, as above.
+-- Horizon's titles (HapticsLab: that addon's HorizonAPI)
+C.WIDE_MOMENTS = { horizonCapital = 130, horizonPlace = 131, horizonDiscovery = 132 }
+for key, n in pairs(C.WIDE_MOMENTS) do C.MOMENT_N[key] = n end
 -- Light-only moments: no cue goes with their number (no sound row for them). A cast's cue goes
 -- as its kind's moment (Spell casting, Gathering, Crafting: 22-24), not as "cast" (72)
 C.LIGHT_ONLY = { critTaken = true, avoid = true, combat = true, cast = true, halo = true }
@@ -643,13 +649,16 @@ local function ExportMoments(export)
             sound = C.MomentSound(key) or false, light = C.MomentLight(key) or false,
             feelVol = ns.Volume and ns.Volume.Feel(key) or 1, soundVol = ns.Volume and ns.Volume.Sound(key) or 1 }
     end
-    -- (WoW Helper's own moments: their numbers past the strip's, the Rumble tab's feel, light and sound)
-    for key, n in pairs(C.HELPER_MOMENTS) do
-        local ev = L.EVENT and L.EVENT[key]
-        if ev then
-            moments[key] = { n = n, group = ev.group, label = ev.label, feel = C.MomentFeel(key) or false,
-                sound = C.MomentSound(key) or false, light = C.MomentLight(key) or false,
-                feelVol = ns.Volume and ns.Volume.Feel(key) or 1, soundVol = ns.Volume and ns.Volume.Sound(key) or 1 }
+    -- (WoW Helper's own moments and the wide ones: their numbers past the strip's, the Rumble
+    -- tab's feel, light and sound)
+    for _, list in ipairs({ C.HELPER_MOMENTS, C.WIDE_MOMENTS }) do
+        for key, n in pairs(list) do
+            local ev = L.EVENT and L.EVENT[key]
+            if ev then
+                moments[key] = { n = n, group = ev.group, label = ev.label, feel = C.MomentFeel(key) or false,
+                    sound = C.MomentSound(key) or false, light = C.MomentLight(key) or false,
+                    feelVol = ns.Volume and ns.Volume.Feel(key) or 1, soundVol = ns.Volume and ns.Volume.Sound(key) or 1 }
+            end
         end
     end
     -- (Emote voices: no cue number, its marker's, 99: WoW Helper offers a full feel for it)

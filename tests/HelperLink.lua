@@ -1197,8 +1197,20 @@ do
     assert(#c == 68 and c[5][2] == 7 and c[5][3] == 7 and c[6][2] == 6, "every row, the goblin row and the world: 68 cells, flags 1 and 2 in cell 5")
     c[6][2] = 0
     assert(select(2, K.DecodeCompact(c)) == "value", "second header without a flag")
-    c = K.EncodeCompact(bareG); c[6][3] = 4   -- (blue bit 0 is herb, bit 1 is voice; bit 2 unknown)
-    assert(select(2, K.DecodeCompact(c)) == "value", "a flag this reader does not know")
+    c = K.EncodeCompact(bareG); c[6][3] = 4   -- (blue bit 0 is herb, bit 1 is voice, bit 2 a wide moment)
+    assert(select(2, K.DecodeCompact(c)) == "length", "a wide moment's flag without its section")
+    -- a wide moment (128 and up): 0 in the main fields, its number - 128 in the last section
+    do
+        local st = {}
+        for k, v in pairs(zero.state) do st[k] = v end
+        st.moment = 131
+        local mc = K.EncodeCompact({ state = st, moment = 3 })
+        assert(#mc == select(2, K.CompactLength(0, 16)) and mc[6][3] == 4, "the moment flag, blue bit 2 of the second header")
+        local md = assert(K.DecodeCompact(mc))
+        assert(md.moment == 3 and md.state.moment == 131, "wide moment round trip")
+        local plain = assert(K.DecodeCompact(K.EncodeCompact({ state = st })))
+        assert(plain.state.moment == 0 and plain.moment == nil, "no section: the main field says 0, never 127")
+    end
     do
         local v = { to = 6, chan = 2, normal = false, autoSend = true, rpOn = true, dirty = false, chatOpen = true }
         local vc = K.EncodeCompact({ state = zero.state, voice = v })
@@ -1295,9 +1307,26 @@ do
     K.SetEnabled(true)
     K.MarkDirty(); K.Step(0)
     local unit = K.frame.height
-    assert(math.abs(K.frame.width - K.COMPACT_MAX * unit) < 1e-6 and K.COMPACT_MAX == 75, "75 cells wide (with voice state)")
+    assert(math.abs(K.frame.width - K.COMPACT_MAX * unit) < 1e-6 and K.COMPACT_MAX == 76, "76 cells wide (with voice state and a wide moment)")
     local ct = K.compactTextures
     assert(math.abs(ct[2].points[1][4] - unit) < 1e-6 and ct[2].points[1][5] == 0, "cells along the line")
+    -- a wide moment's cue: its number only to a WoW Helper that reads the moment section
+    do
+        local function cueMoment()
+            K.queue = {}
+            assert(K.Cue({ moment = 131, touch = 300, sound = 0 }), "a wide moment's cue goes")
+            return K.queue[#K.queue].moment
+        end
+        assert(cueMoment() == 0, "no momentRow: no number")
+        WowHelperData.momentRow = 1
+        assert(cueMoment() == 131, "momentRow 1: 131")
+        local seen
+        for _ = 1, 12 do K.Step(0.05); if K.state.moment == 131 then seen = K.EncodeCompact({ state = K.state, moment = 3 }) end end
+        assert(seen, "on the line")
+        WowHelperData.momentRow = nil
+        K.queue = {}
+        for _ = 1, 12 do K.Step(0.05) end
+    end
     local drawnCells = lineCells
     local d = assert(K.DecodeCompact(drawnCells()))
     assert(#drawnCells() == 20 and d.spell and d.light == nil and d.trig == nil, "lights off, no trigger shape: spell row only (20 cells)")
@@ -1442,8 +1471,8 @@ do
         "herbs alone: dropped")
     assert(K.DecodeCompact(alone).herbs == nil, "herbs alone: none read")
     -- every section: the longest line
-    local _, most = K.CompactLength(31, 15)
-    assert(most == K.COMPACT_MAX, "75 cells at most: " .. most)
+    local _, most = K.CompactLength(31, 31)
+    assert(most == K.COMPACT_MAX, "76 cells at most: " .. most)
     -- the fixed line, for WoW Helper's test
     local t = {}
     for i, c in ipairs(cells) do t[i] = c[1] .. c[2] .. c[3] end

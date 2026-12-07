@@ -231,6 +231,13 @@ local LIB = {
     -- (dazed, running in Cheetah: the ground tilting, side to side)
     { "wobble", "Wobble", "Impacts", "whirl", Pulses({ P(0, 0.1, 0.35, -0.5), P(0.25, 0.05, 0.12, 0.6), P(0.45, 0.05, 0.1, -0.6),
         P(0.65, 0.05, 0.06, 0.5) }) },
+    -- Horizon's titles (its HorizonAPI): a place's name rising, faint; a capital's, a far toll
+    -- and its echo; a first discovery, steps quickening into a warm swell, a glint either side
+    { "vista", "Vista", "Life", "rise", Pulses({ P(0, 0.05, 0.03), P(0.22, 0.3, 0.1), P(0.75, 0.05, 0.03) }) },
+    { "crest", "Crest", "Impacts", "rise", Pulses({ P(0, 0.05, 0.04), P(0.3, 0.05, 0.06), P(0.6, 0.6, 0.3),
+        P(1.5, 0.05, 0.07), P(1.85, 0.05, 0.04) }) },
+    { "unveil", "Unveil", "Signals", "radiance", Pulses({ P(0, 0.05, 0.04, -0.4), P(0.14, 0.05, 0.07, 0.4), P(0.26, 0.05, 0.1),
+        P(0.4, 0.4, 0.34), P(1, 0.05, 0.09, 0.7), P(1.16, 0.05, 0.05, -0.7) }) },
     -- Extremes: the limits
     { "max", "Full both", "Extremes", "impact", Pulses({ P(0, 0.5, 1) }) },
     { "maxL", "Full left", "Extremes", "bash", Pulses({ P(0, 0.5, 1, -1) }) },
@@ -853,6 +860,13 @@ L.EVENTS = {
     { key = "skillUp", icon = ART .. "event_levelup", group = "Progress", label = "Skill up", feel = "pin", on = true },
     { key = "death", icon = ART .. "vibe_shadow", group = "Progress", label = "Death", feel = "dive", on = true },
     { key = "alive", icon = ART .. "vibe_mend", group = "Progress", label = "Back to life", feel = "swell", on = true },
+    -- Horizon's titles (that addon's HorizonAPI; HelperCues.WIDE_MOMENTS: numbers past the strip's)
+    { key = "horizonCapital", icon = ART .. "vibe_rise", group = "Progress", label = "Capital title", feel = "crest", on = true,
+        tip = "With Horizon" },
+    { key = "horizonPlace", icon = ART .. "vibe_fade", group = "Progress", label = "Zone title", feel = "vista", on = true,
+        tip = "With Horizon" },
+    { key = "horizonDiscovery", icon = ART .. "vibe_radiance", group = "Progress", label = "Discovered", feel = "unveil",
+        on = true, tip = "With Horizon" },
     -- Social and the interface
     { key = "whisper", icon = ART .. "vibe_double", group = "Social", label = "Whisper", feel = "notch", on = true },
     { key = "readyCheck", icon = ART .. "vibe_judge", group = "Social", label = "Ready check", feel = "ratchet", on = true },
@@ -2600,4 +2614,24 @@ function L.SetEngine(on)
     end
     local V = ns.Rumble
     if V and V.Stop then V.Stop() end
+end
+
+-- Horizon's titles: its HorizonAPI tells each one as it rises (kind capital, place or discovery)
+local HORIZON = { capital = "horizonCapital", place = "horizonPlace", discovery = "horizonDiscovery" }
+function L.HookHorizon()
+    local api = HorizonAPI
+    if L.horizonHooked or type(api) ~= "table" or type(api.Register) ~= "function" then return false end
+    L.horizonHooked = true
+    api.Register(function(kind)
+        local key = HORIZON[kind]
+        if key and L.EVENT and L.EVENT[key] then L.Fire(key) end
+    end)
+    return true
+end
+if CreateFrame and not L.HookHorizon() then
+    local f = CreateFrame("Frame")
+    f:RegisterEvent("ADDON_LOADED")
+    f:SetScript("OnEvent", function(self, _, name)
+        if name == "Horizon" and L.HookHorizon() then self:UnregisterAllEvents() end
+    end)
 end

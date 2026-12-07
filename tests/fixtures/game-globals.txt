@@ -261,3 +261,5 @@ FrameGambitAPI
 GetLootRollItemLink
 IsPlayerSpell
 GroupLootContainer_Update
+HorizonAPI
+RPVoiceCore

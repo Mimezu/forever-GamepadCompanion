@@ -57,7 +57,8 @@ local GROUPS = {
     { key = "Care", items = { { "r", "eat" }, { "r", "drink" }, { "l", "bandage" }, { "l", "potion" }, { "l", "rested" } } },
     { key = "Weather", items = { { "l", "rain" }, { "l", "thunder" }, { "l", "snow" }, { "l", "sand" }, { "l", "embers" } } },
     { key = "Progress", items = { { "r", "levelUp" }, { "l", "loot" }, { "l", "money" }, { "l", "questAccepted" },
-        { "l", "questDone" }, { "l", "skillUp" } } },
+        { "l", "questDone" }, { "l", "skillUp" },
+        { "l", "horizonCapital" }, { "l", "horizonPlace" }, { "l", "horizonDiscovery" } } },
     { key = "Social", items = { { "l", "whisper" }, { "l", "readyCheck" }, { "l", "invite" }, { "l", "summon" }, { "l", "emoteVoice" } } },
     -- (the game's own interface: the Halo ring, the error buzz)
     { key = "Interface", items = { { "r", "haloOpen" }, { "r", "wheelTick" }, { "r", "haloUse" }, { "r", "haloClose" }, { "l", "uiError" } } },

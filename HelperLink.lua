@@ -148,7 +148,8 @@ function K.EncodeV2(state)
     Put(bits, 67, Int(state.intensity, 7), 3)
     Put(bits, 70, Int(state.seed, 255), 8)
     Put(bits, 78, Int(state.mic, 3), 2)
-    Put(bits, 80, Int(state.moment, 127), 7)
+    local m = Int(state.moment, 255)
+    Put(bits, 80, m < 128 and m or 0, 7)   -- (a wide moment rides the compact line only)
     Put(bits, 87, state.open and 1 or 0, 1)
     Put(bits, 88, CrcOfBits(bits), 8)
     local cells = { { 1, 0, 1 }, { 0, 1, 1 } }
@@ -538,17 +539,21 @@ end
 -- listed herbs' choices, 2 bits each in S.HERBS' order (0 show, 1 track, 2 mute), 56 bits; drawn
 -- only when WoW Helper says it reads them (WowHelperData.nodeRow 3: an older one would refuse
 -- the line) and a herb has a choice of its own (NodeSense.HerbModes); 74 cells at most.
+-- RPVoice / MimezuChat's state (the fourth flag), 13 bits: 75 cells. A wide moment (the fifth,
+-- the last flag): a cue's moment number 128-255 (HelperCues.WIDE_MOMENTS) as number - 128 in 7
+-- bits, the main fields' moment 0; only to a WoW Helper that reads it (WowHelperData.momentRow
+-- >= 1); 76 cells at most.
 ---------------------------------------------------------------------------
 K.COMPACT_LEVELS = 8
 K.COMPACT_HEAD = { { 7, 0, 7 }, { 7, 7, 0 }, { 1, 3, 5 }, { 6, 4, 2 } }
-K.COMPACT_MIN, K.COMPACT_MAX = 17, 75
+K.COMPACT_MIN, K.COMPACT_MAX = 17, 76
 K.COMPACT_EXT = 15   -- the hold nibble that says a second header cell follows
 K.HERB_COUNT = 28
 local CBITS = { head = 9, ext = 9, main = 89, light = 53, trig = 42, spell = 26, map = 70, node = 148, goblin = 60, world = 47,
-    herbs = 2 * K.HERB_COUNT, voice = 13, crc = 16 }
+    herbs = 2 * K.HERB_COUNT, voice = 13, moment = 7, crc = 16 }
 K.COMPACT_BITS = CBITS
 local CSECTIONS = { "light", "trig", "spell", "map", "node" }
-local XSECTIONS = { "goblin", "world", "herbs", "voice" }   -- the second header's flags, in order
+local XSECTIONS = { "goblin", "world", "herbs", "voice", "moment" }   -- the second header's flags, in order
 
 -- CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF, not reflected). Check value: "123456789" -> 0x29B1
 -- The bit by bit way (the reference; tests check the fast one against it)
@@ -691,7 +696,9 @@ function K.EncodeCompact(parts, into)
     Put(bits, at + 67, Int(s.intensity, 7), 3)
     Put(bits, at + 70, Int(s.seed, 255), 8)
     Put(bits, at + 78, Int(s.mic, 3), 2)
-    Put(bits, at + 80, Int(s.moment, 127), 7)
+    -- (a wide moment, 128 and up: 0 here, its number in the moment section)
+    local m = Int(s.moment, 255)
+    Put(bits, at + 80, m < 128 and m or 0, 7)
     Put(bits, at + 87, s.open and 1 or 0, 1)
     Put(bits, at + 88, parts.check and 1 or 0, 1)
     at = at + CBITS.main
@@ -793,6 +800,10 @@ function K.EncodeCompact(parts, into)
         Put(bits, at + 11, v.dirty and 1 or 0, 1)
         Put(bits, at + 12, v.chatOpen and 1 or 0, 1)
         at = at + CBITS.voice
+    end
+    if parts.moment then
+        Put(bits, at, Int(parts.moment, 127), 7)
+        at = at + CBITS.moment
     end
     Put(bits, at, Crc16Bits(bits, at), 16)
     at = at + CBITS.crc
@@ -948,6 +959,11 @@ function K.DecodeCompact(cells)
         }
         at = at + CBITS.voice
     end
+    if floor(xflags / 16) % 2 == 1 then
+        out.moment = Get(bits, at, 7)
+        if out.state then out.state.moment = 128 + out.moment end
+        at = at + CBITS.moment
+    end
     return out
 end
 
@@ -1005,6 +1021,13 @@ function K.HookGoblin()
     if not R or R.Changed == K.GoblinChanged then return end
     R.Changed = K.GoblinChanged
     dirty = true
+end
+
+-- Wide moments (128 and up) only to a WoW Helper that reads the moment section (an older one
+-- would refuse the line)
+function K.WideMomentOn()
+    local d = WowHelperData
+    return K.Enabled() and type(d) == "table" and (tonumber(d.momentRow) or 0) >= 1 or false
 end
 
 -- RPVoice / MimezuChat live 12-bit state (only once WoW Helper says it reads it: WowHelperData.voiceRow >= 1)
@@ -1258,8 +1281,11 @@ function K.Cue(item)
     if touch > 0 and touch < 128 then touch = 0 end
     if touch == 0 and sound == 0 and not item.open then return false end
     -- (seed: nil = a random variation; Fall damage's carries the race and sex, K.RaceSexSeed)
+    -- (a wide moment, 128 and up, only to a WoW Helper that reads it: else no number)
+    local m = Int(item.moment, 255)
+    if m >= 128 and not K.WideMomentOn() then m = 0 end
     return Queue({ touch = touch, sound = sound, gain = Int(item.gain == nil and 4 or item.gain, 7),
-        intensity = item.intensity and Int(item.intensity, 7) or 4, moment = Int(item.moment, 127),
+        intensity = item.intensity and Int(item.intensity, 7) or 4, moment = m,
         open = item.open and true or false, seed = item.seed and Int(item.seed, 255) or nil })
 end
 
@@ -1518,6 +1544,8 @@ local function FillParts()
     end
     p.herbs = K.NodeRowOn() and K.NodeRowV2() and K.HerbChoicesOn() and K.prefs and K.prefs.herbs or nil
     p.voice = K.VoiceFields()
+    local m = K.state.moment or 0
+    p.moment = m >= 128 and m - 128 or nil
     return p
 end
 function K.Redraw()
