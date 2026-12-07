@@ -34,7 +34,7 @@ EB.STRATA = "HIGH"               -- over Blizzard's selection (MEDIUM 1000)
 EB.UNDO_SECONDS = 5
 
 local function Combat() return InCombatLockdown and InCombatLockdown() end
-local function Readable(v) return type(v) == "number" and v == v and not (issecretvalue and issecretvalue(v)) end
+local function Readable(v) return type(v) == "number" and not (issecretvalue and issecretvalue(v)) and v == v end
 local function After(seconds, fn) if C_Timer and C_Timer.After then C_Timer.After(seconds, fn) end end
 
 ---------------------------------------------------------------------------

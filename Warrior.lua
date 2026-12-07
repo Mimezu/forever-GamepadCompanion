@@ -208,7 +208,7 @@ end
 -- (the stun, from you, newly on the target)
 handlers.UNIT_AURA = function(unit, info)
     if unit ~= "target" or Now() - charging.at > WR.CHARGE_MAX then return end
-    if type(info) == "table" and not info.isFullUpdate and type(info.addedAuras) == "table" then
+    if type(info) == "table" and not secret(info.isFullUpdate) and not info.isFullUpdate and type(info.addedAuras) == "table" then
         for _, a in ipairs(info.addedAuras) do
             local from = a.sourceUnit
             local mine = from == nil or secret(from) or from == "player"
