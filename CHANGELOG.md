@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.101.0 (2026-12-07)
+
+- New: Horizon's titles are moments (Rumble › Progress): **Capital title**, **Zone title**, **Discovered**, with feels Crest, Vista and Unveil. WoW Helper can give each a full feel.
+- Their numbers (130-132) are past the strip's 7 bits: they ride a new section of the compact line (the second header's last flag), drawn only for a WoW Helper that reads it (`momentRow`). The line is 76 cells at most.
+- Tests: `RPVoiceCore` and `HorizonAPI` in the known globals (16 test files stopped early on `RPVoiceCore`).
+
 ## 0.100.2 (2026-12-07)
 
 - Fix: Lua errors on secret values in combat: Edit Mode bar positions, and the Warrior charge feel on a target aura update.
