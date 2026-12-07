@@ -96,8 +96,9 @@ function EB.Rect(layer)
 end
 
 local function Value(layer, key)
-    local layout = M.Layout(API.GetSettings(), API.GetMode())
-    return layout[layer] and layout[layer][key] or (key == "scale" and 1 or 0)
+    -- (what drives the bar: a compact stance bar still following the stack shows the stack's)
+    local entry = M.Config(API.GetSettings(), API.GetMode(), layer)
+    return entry and entry[key] or (key == "scale" and 1 or 0)
 end
 
 -- Move a bar by (dx, dy) of its offset units, inside Model's bounds

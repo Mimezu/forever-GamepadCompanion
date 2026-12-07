@@ -115,7 +115,12 @@ assert(api.SetBarOption("bars", "scale", 1.2, "compact"))
 for _, key in ipairs({ "topBar", "leftBar", "rightBar", "bottomBar" }) do
     near(bars[key].points[1][5], 24, key .. " compact y"); near(bars[key].scale, 1.2, key .. " compact scale")
 end
-near(bars.stanceBar.points[1][5], 0, "stance has its own compact entry")
+-- A stance bar not placed on its own takes R2's place in the stack: it follows the stack
+near(bars.stanceBar.points[1][5], 24, "unplaced stance follows the stack y"); near(bars.stanceBar.scale, 1.2, "unplaced stance follows the stack scale")
+assert(api.SetBarOption("stance", "scale", 0.9, "compact"))
+near(bars.stanceBar.scale, 0.9, "placed stance: its own compact entry")
+assert(api.ResetBar("stance", "compact"))
+near(bars.stanceBar.scale, 1.2, "reset stance follows the stack again")
 assert(not api.SetBarOption("lt", "x", 5, "compact"), "compact has no per-trigger entries")
 assert(not api.SetBarOption("bars", "x", 5), "standard has no shared bar entry")
 -- Editing standard while compact is live changes nothing on screen.

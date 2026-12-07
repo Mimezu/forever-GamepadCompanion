@@ -215,5 +215,24 @@ eq(M.Config(s, "standard", "base").x, 9, "Alberich after Mime: Base shared (Mime
 eq(s.perClass.PALADIN, nil, "Alberich after Mime: still no paladin entries")
 P.Release()
 
+-- 4. Compact: a stance bar not placed on its own follows the stacked bars (it takes R2's spot)
+do
+    local st = { bars = {}, compact = { bars = { x = 0, y = -50, scale = 0.85 }, stance = { x = 0, y = 0, scale = 1 },
+        classLeft = { x = 0, y = 0, scale = 1 }, classRight = { x = 0, y = 0, scale = 1 } } }
+    local c = M.Config(st, "compact", "stance")
+    eq(c.scale, 0.85, "compact stance at default: the stack's scale")
+    eq(c.y, -50, "compact stance at default: the stack's offset")
+    st.compact.stance = { x = 5, y = 0, scale = 1.1 }
+    eq(M.Config(st, "compact", "stance").scale, 1.1, "compact stance placed: its own")
+    st.compact.stance = { x = 0, y = 0, scale = 1 }
+    st.perClass = { WARRIOR = { compact = { stance = { x = 0, y = 0, scale = 1 } } } }
+    eq(M.Config(st, "compact", "stance").scale, 0.85, "warrior's default stance entry: still the stack")
+    st.perClass = nil
+    local own = M.Own(st, "compact", "stance", "WARRIOR")
+    eq(own.scale, 0.85, "first edit of a following stance starts from the stack")
+    eq(own.y, -50, "first edit starts from the stack's offset")
+    eq(st.compact.stance.scale, 1, "first edit: shared stance untouched")
+end
+
 if failures > 0 then io.write(failures, " failures\n"); os.exit(1) end
 io.write("BarsPerClass: ", checks, " checks, 0 failures\n")

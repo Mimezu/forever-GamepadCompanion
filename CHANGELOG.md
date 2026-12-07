@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.2 (2026-12-06)
+
+- Compact: a stance bar (a warrior's Battle Stance taking R2's place) follows the action bars' scale and place until you place it on its own. Reset puts it back with the bars.
+
 ## 0.99.1 (2026-12-06)
 
 - Spells per class: the move waits for the spellbook (no more guessing at load). A spell you know goes to your class; one you don't goes to the class another profile holds it for, else stays shared and hidden. A copied profile (Mime's copy of Alberich's) no longer hands the paladin's spells to the warrior.

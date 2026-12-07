@@ -159,7 +159,10 @@ function M.Own(settings, mode, layer, class)
     settings.perClass[class] = settings.perClass[class] or {}
     local key = ModeKey(mode)
     settings.perClass[class][key] = settings.perClass[class][key] or {}
-    mine = M.Copy(shared[layer]) or Entry()
+    local from = shared[layer]
+    -- (a compact stance bar still following the stack starts from the stack's place)
+    if mode == "compact" and layer == "stance" and (not from or M.IsDefault(from)) then from = shared.bars end
+    mine = M.Copy(from) or Entry()
     settings.perClass[class][key][layer] = mine
     return mine
 end
@@ -179,6 +182,13 @@ end
 -- The entry that actually drives a native layer in the given mode.
 function M.Config(settings, mode, layer)
     local mine = M.ClassEntry(settings, mode, layer)
+    -- Compact: a stance bar takes a trigger bar's place in the stack, so until it is
+    -- placed on its own it follows the stacked bars (their scale and offsets)
+    if mode == "compact" and layer == "stance" then
+        local own = mine or settings.compact.stance
+        if own and not M.IsDefault(own) then return own end
+        return settings.compact.bars
+    end
     if mine then return mine end
     if mode == "compact" then
         if M.barKeys[layer] and layer ~= "stance" then layer = "bars" end
