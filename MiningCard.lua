@@ -1,5 +1,6 @@
 -- The ore and herb cards: the catch card's slip (FishingToast.lua), for gathering. Each vein's
 -- or herb's loot: what came out, this trip's haul of that kind, and the whole trip's worth.
+-- Each card rests on its trade's skill widget (GatherSkill.lua): Edit Mode moves them together.
 --
 -- A trip: from the first vein or herb to the next rest, mining and herbs together. It ends when
 -- you rest in a town or an inn (back to sell) or after 30 minutes without a node; the next node
@@ -242,39 +243,51 @@ function MC.SetEnabled(on)
 end
 
 local W, H, M = 300, 112, 14
-local card, motion
+-- One card a trade (the herb card its own since 0.100.0: each rests on its own widget), made
+-- the first time it shows: cards[what] = { frame, motion }
+local cards = {}
 
--- Where the catch card rests: on the lure float's spot (Edit Mode moves it)
-local function Anchor(y)
-    local float = _G.GamepadCompanionLure
+-- Where a card rests: on its trade's skill widget (GatherSkill.lua; its spot even while it's
+-- hidden, Edit Mode moves both), as the catch card on the float; else the float's spot
+local function Rest(card, what, y)
+    local G = ns.GatherSkill
+    local base = (G and G.Frame and G.Frame(what)) or _G.GamepadCompanionLure
     card:ClearAllPoints()
-    if float then
-        card:SetPoint("BOTTOMLEFT", float, "TOPLEFT", 2, 14 + (y or 0))
+    if base then
+        card:SetPoint("BOTTOMLEFT", base, "TOPLEFT", 2, 14 + (y or 0))
+        if base.GetFrameLevel then card:SetFrameLevel((base:GetFrameLevel() or 0) + 10) end
     else
         card:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 38, 284 + (y or 0))
     end
 end
 
-local function Build()
-    local f = T.Slip("GamepadCompanionOreCard", W, H, M)
+local function Build(what)
+    local f = T.Slip(what == "herb" and "GamepadCompanionHerbCard" or "GamepadCompanionOreCard", W, H, M)
     f.line3 = T.Text(f, T.BODY_FONT, 11, T.RUBRIC)
     f.line3:SetPoint("TOPLEFT", f, "TOPLEFT", M + 46, -87)
-    motion = T.Motion(f, Anchor, "ore")
-    f:SetScript("OnUpdate", function(_, elapsed) motion.Step(elapsed) end)
-    return f
+    local c = { frame = f }
+    c.motion = T.Motion(f, function(y) Rest(f, what, y) end, "ore")
+    f:SetScript("OnUpdate", function(_, elapsed) c.motion.Step(elapsed) end)
+    cards[what] = c
+    return c
 end
 
 function MC.Show(w)
-    if not card then card = Build() end
+    local what = w.herb and "herb" or "mine"
+    local c = cards[what] or Build(what)
     local icon = w.icon or (w.herb and "Interface\\Icons\\INV_Misc_Flower_02" or "Interface\\Icons\\INV_Ore_Copper_01")
-    T.FillSlip(card, w, icon, T.RINGS[w.q or 1] or T.RINGS[1])
-    card.line3:SetText(w.line3 or "")
-    motion.Show(w.hold or 5)
+    T.FillSlip(c.frame, w, icon, T.RINGS[w.q or 1] or T.RINGS[1])
+    c.frame.line3:SetText(w.line3 or "")
+    c.motion.Show(w.hold or 5)
     MC.shown = w
     return w
 end
 
-function MC.Step(elapsed) return motion and motion.Step(elapsed) end
+function MC.Step(elapsed, what)
+    local c = cards[what or "mine"]
+    return c and c.motion.Step(elapsed)
+end
+function MC.Card(what) local c = cards[what or "mine"]; return c and c.frame end
 
 -- The node just gathered: a Mining or Herb Gathering cast that ended well a moment ago
 MC.MINED_WITHIN = 5
@@ -320,6 +333,44 @@ local function Source()
     local guid = Call(GetLootSourceInfo, 1)
     if type(guid) ~= "string" or Secret(guid) then return nil end
     return guid
+end
+
+-- Edit Mode: a sample card rests on each widget while it's moved (the ledger untouched)
+local SAMPLES = {
+    mine = { item = { id = 2772, name = "Iron Ore", q = 1, n = 3 }, other = { id = 2836, name = "Coarse Stone" },
+        veins = 4, place = "Witherbark Village", value = 13500, worth = 54000 },
+    herb = { item = { id = 2447, name = "Peacebloom", q = 1, n = 2 }, other = { id = 765, name = "Silverleaf" },
+        plants = 4, place = "Elwynn Forest", value = 1600, worth = 7200 },
+}
+function MC.Sample(what, now)
+    local s = SAMPLES[what]
+    local item = {}
+    for k, v in pairs(s.item) do item[k] = v end
+    item.icon = C_Item and Call(C_Item.GetItemIconByID, item.id)
+    local kinds = { [s.item.id] = { name = s.item.name, what = what }, [s.other.id] = { name = s.other.name, what = what } }
+    local trip = { start = now - 300, last = now, veins = s.veins or 0, plants = s.plants or 0,
+        items = { [s.item.id] = 11, [s.other.id] = 3 }, value = s.worth }
+    local w = MC.Words({ items = { item }, value = s.value, trip = trip, what = what }, kinds, s.place, now)
+    w.herb = what == "herb"
+    return w
+end
+
+function MC.EditMode(on)
+    for _, what in ipairs({ "mine", "herb" }) do
+        local c = cards[what]
+        if on then
+            c = c or Build(what)
+            c.motion.Hold(true)
+            MC.Show(MC.Sample(what, Call(time) or 0))
+        elseif c then
+            c.motion.Hold(false)
+            c.motion.Hide()
+        end
+    end
+end
+if EventRegistry and EventRegistry.RegisterCallback then
+    EventRegistry:RegisterCallback("EditMode.Enter", function() MC.EditMode(true) end, MC)
+    EventRegistry:RegisterCallback("EditMode.Exit", function() MC.EditMode(false) end, MC)
 end
 
 local events = CreateFrame("Frame")

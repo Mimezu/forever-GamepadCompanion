@@ -134,9 +134,10 @@ end
 -- The Fishing skill, its cap (the rank's: 75, 150, 225, 300) and its modifier
 -- (the pole's lure, the pole, a hat, food: what the water's roll counts on top),
 -- each nil when it can't be read. Forever's list is C_SkillInfo (a table a line,
--- as Companion Journal reads it); then the professions; then Classic's own list
-function L.SkillInfo()
-    local fishing = (PROFESSIONS_FISHING or "Fishing"):lower()
+-- as Companion Journal reads it); then the professions; then Classic's own list.
+-- which: another skill's name (the gathering widgets, GatherSkill.lua); nil: Fishing
+function L.SkillInfo(which)
+    local fishing = (which or PROFESSIONS_FISHING or "Fishing"):lower()
     local function Is(name) return type(name) == "string" and name:lower() == fishing end
     local info = C_SkillInfo
     if info and info.GetNumSkillLines and info.GetSkillLineInfo then

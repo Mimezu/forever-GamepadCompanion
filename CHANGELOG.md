@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.100.0 (2026-12-06)
+
+- **Gathering skills**: a small widget for Mining, Herbalism and Skinning, kin to the fishing float. The trade's mark in a brass rim, its name, a bar to the cap and the count. Shows while you gather (the cast, then its loot) and a few seconds after; a point keeps it a moment longer. At a trainer's cap: "Train to learn more".
+- Each point is celebrated in the trade's way, quietly: leaves lift off for herbs, a glint and stone chips for ore, a seam sewn round the hide for skins.
+- The ore card and the herb card (now two cards) each sit on their widget, as the catch card on the float. Edit Mode shows the three widgets with the two cards; dragging a widget moves its card. Right-click puts it home (a row right of the float).
+
 ## 0.99.3 (2026-12-06)
 
 - Controller: the stance bar's row (R2 by default) edits each stance's own bar. A picker on that row, "R2 · Battle Stance", opens on the stance you're in; "No stance" edits the normal bar. Characters without stances see no change.
