@@ -18,7 +18,7 @@ end
 -- the library
 assert(loadfile(root .. "/MimezuChat.lua"))()
 local lib = MimezuChat
-check(type(lib) == "table" and lib.version == 1, "the library loads as MimezuChat")
+check(type(lib) == "table" and lib.version == 2, "the library loads as MimezuChat")
 local first = lib
 assert(loadfile(root .. "/MimezuChat.lua"))()
 check(MimezuChat == first, "a second copy of the same version keeps the first")
