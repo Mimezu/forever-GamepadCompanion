@@ -57,7 +57,86 @@ local function ActivePage()
     return nil
 end
 
+-- Stance bars: in a stance, form or stealth the game's stance bar takes one
+-- bar's place (GamepadStanceBarOverride), from its own storage group. That
+-- row then edits the picked stance's slots; "No stance", the normal bar.
+-- (group i is [bonusbar:i]: the class's forms in that order; a name seen in
+-- the form, SpreadOverview's, wins)
+local STANCE_SPELLS = {
+    WARRIOR = { { 2457 }, { 71 }, { 2458 } },
+    ROGUE = { { 1784 } },
+    DRUID = { { 768 }, { 768, stealth = true }, { 5487 }, { 24858 } },
+}
+local stancePick        -- nil: the stance she's in; false: No stance; else a group's first slot
+local stanceCache       -- this refresh's { page, layer, groups, active } or false
+
+local function Readable(v)
+    local M = ns.Model
+    return not (M and M.Readable) or M.Readable(v)
+end
+
+local function StanceName(group, spells)
+    local name = ns.FormBarName and ns.FormBarName(group.first)
+    if type(name) ~= "string" or name == "" then
+        local known = spells and spells[group.index]
+        local spell = known and (Call(C_Spell and C_Spell.GetSpellName, known[1]) or Call(GetSpellInfo, known[1]))
+        if type(spell) == "string" and Readable(spell) and spell ~= "" then
+            name = spell .. (known.stealth and " (stealth)" or "")
+        end
+    end
+    if type(name) ~= "string" or name == "" then return "Form bar " .. group.index end
+    -- (a rogue's Stealth, seen stealthed: once)
+    return (name:gsub("^(.-Stealth) %(stealth%)$", "%1"))
+end
+
+-- The stance bar's row and this character's groups, or false
+local function Stance()
+    if stanceCache ~= nil then return stanceCache end
+    stanceCache = false
+    local page, layer = C.StanceBar()
+    if not page or not ns.DiscoverFormStorage then return false end
+    local active
+    if not (C_ActionBar and Call(C_ActionBar.HasBonusActionBar) == false) then
+        active = C_GamepadUI and Call(C_GamepadUI.GetFirstGamepadActionBarStorageSlotIndexForActiveStance)
+        if type(active) ~= "number" or not Readable(active) then active = nil end
+    end
+    local _, class = Call(UnitClass, "player")
+    local spells = Readable(class) and STANCE_SPELLS[class] or nil
+    local groups = {}
+    for _, group in ipairs(ns.DiscoverFormStorage()) do
+        local named = ns.FormBarName and ns.FormBarName(group.first)
+        -- (the class's own groups, one seen in the form, the one she's in)
+        if (spells and spells[group.index]) or named or group.first == active then
+            groups[#groups + 1] = { first = group.first, index = group.index, name = StanceName(group, spells) }
+        end
+    end
+    if #groups == 0 then return false end
+    stanceCache = { page = page, layer = layer, groups = groups, active = active }
+    return stanceCache
+end
+
+-- The picked group ({ first, name }), or nil: the normal bar
+local function StanceGroup()
+    local st = Stance()
+    if not st then return nil end
+    local want = stancePick
+    if want == nil then want = st.active end
+    if not want then return nil end
+    for _, group in ipairs(st.groups) do if group.first == want then return group end end
+    return nil
+end
+
+-- The stance bar's group for a row on the page shown, or nil
+local function StanceFirst(layer)
+    local st = Stance()
+    if not (st and st.page == selectedPage and st.layer == layer) then return nil end
+    local group = StanceGroup()
+    return group and group.first
+end
+
 local function Storage(layer, slot)
+    local first = StanceFirst(layer)
+    if first then return C.StanceSlot(first, layer, slot) end
     local util = _G.GamepadActionBarBindingUtil
     local id = C.PageUnitSlot(layer, slot)
     if util and id and type(util.GetGamepadStorageSlotIndexFromPageAndPageUnitSlotID) == "function" then
@@ -649,6 +728,55 @@ local function RefreshRank(target)
     return true
 end
 
+-- Stance: which stance's bar the stance row edits. Left / right (the pad, the
+-- arrows, the wheel) step No stance, then each stance. Only a view: writes nothing.
+local function StanceChoices()
+    local st = Stance()
+    if not st then return nil end
+    local list = { { first = false, name = "No stance" } }
+    for _, group in ipairs(st.groups) do list[#list + 1] = group end
+    local group = StanceGroup()
+    local at = 1
+    for i, c in ipairs(list) do if c.first == (group and group.first or false) then at = i end end
+    return list, at
+end
+
+local function StepStance(dir)
+    local list, at = StanceChoices()
+    local to = list and list[at + dir]
+    if not to then return end
+    stancePick = to.first
+    Refresh()
+end
+
+local function BuildStance(card)
+    local row = CreateFrame("Frame", nil, card)
+    row:SetSize(W, 24)
+    row.minus = S.NewButton(row, "<", 0, 0, 26, function() StepStance(-1) end, nil, 13, 24)
+    row.value = S.Text(row, "", 28, -6, W - 56, 12, S.YELLOW)
+    row.value:SetJustifyH("CENTER")
+    row.value:SetWordWrap(false)
+    row.plus = S.NewButton(row, ">", W - 26, 0, 26, function() StepStance(1) end, nil, 13, 24)
+    row:EnableMouseWheel(true)
+    row:SetScript("OnMouseWheel", function(_, delta) StepStance(delta > 0 and 1 or -1) end)
+    -- (the pad: one focus stop, left / right step it; Focus.lua)
+    row.gpcNudge = StepStance
+    return row
+end
+
+-- Shown on the stance bar's row of its page; true when shown
+local function RefreshStance(target)
+    local row = ui.stance
+    row:Hide()
+    local st = target.kind == "slot" and Stance()
+    if not (st and st.page == selectedPage and st.layer == Layer()) then return false end
+    local list, at = StanceChoices()
+    row.value:SetText(C.LAYER_LABELS[st.layer] .. " · " .. list[at].name)
+    row.minus:SetEnabled(at > 1)
+    row.plus:SetEnabled(at < #list)
+    return true
+end
+
 local function Row(index)
     if ui.rows[index] then return ui.rows[index] end
     local r = CreateFrame("Button", nil, ui.card)
@@ -845,7 +973,7 @@ end
 local function RefreshCard()
     local layer = Layer()
     local card = ui.card
-    for _, w in ipairs({ ui.ed, ui.rank, ui.tp, ui.tpw and ui.tpw.swipeRow, ui.sub, ui.layersTitle, ui.info, ui.showLayer }) do
+    for _, w in ipairs({ ui.ed, ui.rank, ui.stance, ui.tp, ui.tpw and ui.tpw.swipeRow, ui.sub, ui.layersTitle, ui.info, ui.showLayer }) do
         if w then w:Hide() end
     end
     for _, r in ipairs(ui.rows) do r:Hide() end
@@ -874,7 +1002,9 @@ local function RefreshCard()
     RefreshEditor(target)
     local shift = 0
     if RefreshRank(target) then Place(ui.rank, -110); shift = 30 end
-    if target.kind == "slot" then
+    if target.kind == "slot" and RefreshStance(target) then
+        Place(ui.stance, -110 - shift)
+    elseif target.kind == "slot" then
         Place(ui.sub, -112 - shift)
         ui.sub:SetText("Page " .. selectedPage .. " · " .. (layer == "base" and "Base bar" or (C.LAYER_LABELS[layer] .. " bar")))
     end
@@ -884,6 +1014,7 @@ end
 -- Refresh ------------------------------------------------------------------------
 
 Refresh = function()
+    stanceCache = nil
     if not window or not window:IsVisible() then return end
     local layer = Layer()
     local active = ActivePage()
@@ -995,6 +1126,7 @@ local function Build(frame, header)
     ui.ed = BuildEditor(card)
     ui.name, ui.kind, ui.clear, ui.pickup, ui.choose = ui.ed.name, ui.ed.kind, ui.ed.clear, ui.ed.pickup, ui.ed.choose
     ui.rank = BuildRank(card)
+    ui.stance = BuildStance(card)
     ui.sub = S.Note(card, 12, -112, W, 1, 11, S.GREY)
     ui.layersTitle = S.Text(card, "Every layer", 12, -140, nil, 11, S.YELLOW)
     -- (L2 / R2: what they are, and a button to show their bar)
@@ -1036,7 +1168,8 @@ local function Build(frame, header)
     end)
     local events = CreateFrame("Frame")
     for _, event in ipairs({ "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS", "SPELLS_CHANGED", "UPDATE_BINDINGS",
-        "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "CURSOR_CHANGED" }) do
+        "PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "CURSOR_CHANGED",
+        "UPDATE_BONUS_ACTIONBAR", "UPDATE_SHAPESHIFT_FORM", "GAMEPAD_STANCE_BAR_OVERRIDE_CHANGED" }) do
         pcall(events.RegisterEvent, events, event)
     end
     -- (event bursts: a spec swap's 100+ slot changes, a drag's cursor: one redraw a frame)
@@ -1058,7 +1191,7 @@ end
 ns.Shell.AddPage({
     key = "controller", name = "Controller", order = 1, icon = "Interface\\Icons\\Trade_Engineering",
     build = Build, refresh = function() Refresh() end,
-    show = function() selectedPage, heldLayer = ActivePage() or selectedPage, nil end,
+    show = function() selectedPage, heldLayer, stancePick = ActivePage() or selectedPage, nil, nil end,
     hide = function()
         if ns.Picker then ns.Picker.Close() end
         -- (moving the touch preview ends with the page)

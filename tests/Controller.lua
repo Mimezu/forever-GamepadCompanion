@@ -1586,5 +1586,141 @@ do
     GamepadMainActionBarFrame.PageUnit.actionBars, manager.bindingSetStack, manager.activeBindings = nil, nil, nil
 end
 
+-- Stance bars: the stance bar's row edits the picked stance's own storage group
+-- (StanceBar.lua: first + 0..7 in actionButtons' order, d-pad then face; groups after
+-- the pages: 100 + 3 * 28 = 184, 8 each; the mock has 5 valid groups)
+do
+    local k = C.Constants()
+    local enum, spellName, class, guid = Enum.GamepadStanceBarOverride, C_Spell.GetSpellName, nil, "Player-1"
+    local activeStance, bonus = 192, true
+    Enum.GamepadStanceBarOverride = { None = 0, Page1LeftBar = 1, Page1RightBar = 2, Page1BottomBar = 3, Page2TopBar = 4 }
+    cvars.GamepadStanceBarOverride = "2"
+    UnitClass = function() return class, class end
+    UnitGUID = function() return guid end
+    GamepadCompanionFormNames = { [guid] = { [184] = "Battle Stance" } }
+    C_Spell.GetSpellName = function(id)
+        return ({ [2457] = "Battle Stance", [71] = "Defensive Stance", [2458] = "Berserker Stance" })[id] or spellName(id)
+    end
+    C_GamepadUI.GetFirstGamepadActionBarStorageSlotIndexForActiveStance = function() return activeStance end
+    C_ActionBar = { HasBonusActionBar = function() return bonus end }
+    local function Open(page, layer)
+        activePage = page
+        ns.Shell.Open("controller")
+        ui.layers[layer].scripts.OnClick(ui.layers[layer])
+        ui.slots[1].scripts.OnClick(ui.slots[1])
+    end
+    local normal = C.StorageSlot(1, "rt", 1, k)
+
+    -- A warrior in Defensive Stance, R2 on page 1
+    class = "WARRIOR"
+    Open(1, "rt")
+    check(ui.stance:IsShown(), "stance: the picker on the stance bar's row")
+    check(not ui.sub:IsShown(), "stance: in the page line's place")
+    eq(ui.stance.value.text, "R2 · Defensive Stance", "stance: opens on the stance she's in")
+    eq(ui.slots[1].storage, 192, "stance: R2 left is the group's first slot")
+    eq(ui.slots[4].storage, 195, "stance: d-pad down, the fourth")
+    eq(ui.slots[8].storage, 199, "stance: cross, the eighth")
+    actions[192] = { kind = "spell", id = 133, texture = 111 }
+    ns.Shell.Refresh()
+    eq(ui.name.text, "Fireball", "stance: the card reads the group's slot")
+    eq(ui.rows[3].name.text, "Fireball", "stance: the R2 row too")
+    -- write: a drop lands in the group
+    ui.slots[2].scripts.OnClick(ui.slots[2])
+    cursor = 635
+    ui.slots[2].scripts.OnReceiveDrag(ui.slots[2])
+    eq(actions[193] and actions[193].id, 635, "stance: a drop goes on the stance's slot")
+    eq(actions[C.StorageSlot(1, "rt", 2, k)], nil, "stance: not the normal R2 slot")
+    -- the choices: No stance, then the warrior's three (Battle seen, the others by spell)
+    local list = {}
+    for _ = 1, 5 do ui.stance.gpcNudge(-1) end
+    eq(ui.stance.value.text, "R2 · No stance", "stance: No stance first")
+    check(not ui.stance.minus.enabled, "stance: nothing before No stance")
+    eq(ui.slots[1].storage, normal, "stance: No stance is the normal R2 slot")
+    eq(ui.slots[2].storage, normal + 1, "stance: the normal bar's next")
+    for _ = 1, 5 do list[#list + 1] = ui.stance.value.text; ui.stance.gpcNudge(1) end
+    eq(list[2], "R2 · Battle Stance", "stance: Battle")
+    eq(list[3], "R2 · Defensive Stance", "stance: Defensive")
+    eq(list[4], "R2 · Berserker Stance", "stance: Berserker")
+    eq(list[5], "R2 · Berserker Stance", "stance: three stances, no more")
+    check(not ui.stance.plus.enabled, "stance: nothing after the last")
+    eq(ui.slots[1].storage, 200, "stance: Berserker's group")
+    ui.stance.minus.scripts.OnClick(ui.stance.minus)
+    eq(ui.slots[1].storage, 192, "stance: the arrow steps back")
+    check(type(rawget(ui.stance, "gpcNudge")) == "function" and ui.stance.parent == ui.card,
+        "stance: one value row on the card for the pad")
+    -- combat: a view, no writes
+    combat = true
+    ns.Shell.Refresh()
+    check(not ui.choose:IsEnabled(), "stance: no editing in combat")
+    cursor = 133
+    ui.slots[3].scripts.OnReceiveDrag(ui.slots[3])
+    eq(actions[194], nil, "stance: no drop in combat")
+    cursor = nil
+    combat = false
+    -- other rows and pages: the normal bars
+    ui.layers.base.scripts.OnClick(ui.layers.base)
+    check(not ui.stance:IsShown() and ui.sub:IsShown(), "stance: not on Base")
+    eq(ui.slots[1].storage, C.StorageSlot(1, "base", 1, k), "stance: Base unchanged")
+    ui.layers.lt.scripts.OnClick(ui.layers.lt)
+    eq(ui.slots[1].storage, C.StorageSlot(1, "lt", 1, k), "stance: L2 unchanged")
+    ui.layers.rt.scripts.OnClick(ui.layers.rt)
+    ui.pages[2].scripts.OnClick(ui.pages[2])
+    check(not ui.stance:IsShown(), "stance: not on page 2")
+    eq(ui.slots[1].storage, C.StorageSlot(2, "rt", 1, k), "stance: page 2 R2 unchanged")
+    -- reopened: the stance she's in again
+    activeStance = 200
+    Open(1, "rt")
+    eq(ui.stance.value.text, "R2 · Berserker Stance", "stance: reopens on the stance she's in")
+    -- out of any stance: No stance
+    bonus = false
+    Open(1, "rt")
+    eq(ui.stance.value.text, "R2 · No stance", "stance: none held: the normal bar")
+    eq(ui.slots[1].storage, normal, "stance: none held: normal slots")
+    bonus = true
+
+    -- The override on L2: the picker moves there
+    cvars.GamepadStanceBarOverride = "1"
+    Open(1, "lt")
+    check(ui.stance:IsShown(), "L2 override: the picker on L2")
+    eq(ui.stance.value.text, "L2 · Berserker Stance", "L2 override: its label")
+    eq(ui.slots[1].storage, 200, "L2 override: L2 left is the group's")
+    ui.layers.rt.scripts.OnClick(ui.layers.rt)
+    check(not ui.stance:IsShown(), "L2 override: none on R2")
+    eq(ui.slots[1].storage, normal, "L2 override: R2 normal")
+    -- Page 2's top bar: Base's face buttons stay Blizzard's
+    cvars.GamepadStanceBarOverride = "4"
+    Open(2, "base")
+    check(ui.stance:IsShown(), "top bar: the picker on Base, page 2")
+    eq(ui.slots[1].storage, 200, "top bar: the d-pad from the group")
+    check(ui.slots[8].fixed ~= nil and ui.slots[8].storage == nil, "top bar: Jump stays Blizzard's")
+    cvars.GamepadStanceBarOverride = "0"
+    Open(1, "rt")
+    check(not ui.stance:IsShown(), "None: no picker")
+    eq(ui.slots[1].storage, normal, "None: normal slots")
+    cvars.GamepadStanceBarOverride = "2"
+
+    -- A paladin: the groups exist, none his: today's window
+    class, guid, activeStance, bonus = "PALADIN", "Player-2", nil, false
+    Open(1, "rt")
+    check(not ui.stance:IsShown(), "paladin: no picker")
+    check(ui.sub:IsShown(), "paladin: the page line")
+    eq(ui.sub.text, "Page 1 · R2 bar", "paladin: the same line")
+    eq(ui.slots[1].storage, normal, "paladin: the same slots")
+    -- no stance groups at all (the client has none)
+    local valid = C_GamepadUI.IsValidGamepadActionStorageSlotIndex
+    C_GamepadUI.IsValidGamepadActionStorageSlotIndex = function(i) return i >= 100 and i < 184 end
+    class, guid, activeStance, bonus = "WARRIOR", "Player-1", 192, true
+    Open(1, "rt")
+    check(not ui.stance:IsShown(), "no groups: no picker")
+    eq(ui.slots[1].storage, normal, "no groups: the same slots")
+    C_GamepadUI.IsValidGamepadActionStorageSlotIndex = valid
+
+    actions[192], actions[193] = nil, nil
+    Enum.GamepadStanceBarOverride, cvars.GamepadStanceBarOverride = enum, nil
+    UnitClass, UnitGUID, GamepadCompanionFormNames, C_ActionBar = nil, nil, nil, nil
+    C_Spell.GetSpellName = spellName
+    C_GamepadUI.GetFirstGamepadActionBarStorageSlotIndexForActiveStance = nil
+end
+
 io.write(("%d checks, %d failures\n"):format(checks, failures))
 os.exit(failures == 0 and 0 or 1)

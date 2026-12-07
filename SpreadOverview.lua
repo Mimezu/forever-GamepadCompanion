@@ -336,6 +336,8 @@ function ns.UpdateSpreadOverview(state)
 end
 
 ns.DiscoverFormStorage = Discover
+-- A form bar's name as seen (this character's), by its first slot; nil until shifted into
+function ns.FormBarName(first) return Names()[first] end
 -- Shared with the Controller page
 ns.GamepadSlotDrop, ns.GamepadSlotEditable, ns.GamepadEmptyAtlas = Receive, Editable, EmptyAtlas
 ns.GamepadSlotDragFrom = DragFrom

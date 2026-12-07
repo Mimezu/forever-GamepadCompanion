@@ -63,14 +63,8 @@ function PB.TriggerSendsModifier(emulate)
 end
 
 -- The stance bar's place from GamepadStanceBarOverride's enum name: page, layer; nil for None
-local BAR_LAYER = { Top = "base", Left = "lt", Right = "rt", Bottom = "both" }
-function PB.StanceTarget(name)
-    if type(name) ~= "string" then return nil end
-    local page, bar = name:match("^Page(%d)(%a+)Bar$")
-    page = tonumber(page)
-    if not page or not BAR_LAYER[bar] then return nil end
-    return page, BAR_LAYER[bar]
-end
+-- (ControllerModel's: the Controller page reads it too)
+PB.StanceTarget = ns.ControllerModel.StanceTarget
 
 -- What to bind and set. o:
 --   storage(page, layer, slot) -> storage slot or nil

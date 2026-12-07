@@ -136,6 +136,38 @@ function C.Constants()
     }
 end
 
+-- The stance bar's place from GamepadStanceBarOverride's enum name: page, layer; nil for None
+-- (StanceBar.lua: Page1LeftBar .. Page3BottomBar)
+local BAR_LAYER = { Top = "base", Left = "lt", Right = "rt", Bottom = "both" }
+function C.StanceTarget(name)
+    if type(name) ~= "string" then return nil end
+    local page, bar = name:match("^Page(%d)(%a+)Bar$")
+    page = tonumber(page)
+    if not page or not BAR_LAYER[bar] then return nil end
+    return page, BAR_LAYER[bar]
+end
+
+-- The stance bar's place now (the CVar): page, layer; nil for none
+function C.StanceBar()
+    local get = C_CVar and C_CVar.GetCVar or GetCVar
+    if type(get) ~= "function" then return nil end
+    local ok, raw = pcall(get, "GamepadStanceBarOverride")
+    local value = ok and tonumber(raw)
+    local enum = Enum and Enum.GamepadStanceBarOverride
+    if not value or type(enum) ~= "table" then return nil end
+    for name, v in pairs(enum) do
+        if v == value then return C.StanceTarget(name) end
+    end
+end
+
+-- A stance group's storage for a bar slot: the group's 8 in Blizzard's order
+-- (StanceBar.lua: first + 0..7 over actionButtons, d-pad then face, as C.SLOTS)
+function C.StanceSlot(first, layer, slot)
+    if type(first) ~= "number" or type(slot) ~= "number" or slot < 1 or slot > C.SLOTS_PER_BAR then return nil end
+    if C.Fixed(layer, slot) then return nil end
+    return first + slot - 1
+end
+
 -- "L2 + Square", as glyphs
 function C.Combo(layer, glyph, size)
     local parts = {}

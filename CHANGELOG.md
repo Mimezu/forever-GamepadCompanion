@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.99.3 (2026-12-06)
+
+- Controller: the stance bar's row (R2 by default) edits each stance's own bar. A picker on that row, "R2 · Battle Stance", opens on the stance you're in; "No stance" edits the normal bar. Characters without stances see no change.
+
 ## 0.99.2 (2026-12-06)
 
 - Compact: a stance bar (a warrior's Battle Stance taking R2's place) follows the action bars' scale and place until you place it on its own. Reset puts it back with the bars.
