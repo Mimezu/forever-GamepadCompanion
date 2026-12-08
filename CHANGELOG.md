@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.100.2 (2026-12-07)
+
+- WoW Helper: with the game's Colorblind filter on, the helper lost the game for seconds at a time (sounds and feels cut out, e.g. just after mounting). It reads those moments now.
+
 ## 0.100.1 (2026-12-06)
 
 - Fix: R3 pinged instead of opening Halo's ring (in combat, on a mount). A pad key a Halo ring opens on is left to Halo when Halo can run all of ours on it (L2 / R2 layers: plain actions); before, ours could end up on top with Base = the game's ping.
