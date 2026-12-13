@@ -251,7 +251,7 @@ eq(M.Bound(), true, "a vein again: mining, the Pickaxe")
 
 -- /gpc gather: each check, the node in front named
 local why = M.Why()
-eq(#why, 4, "/gpc gather: four lines")
+eq(#why, 5, "/gpc gather: five lines")
 check(why[1]:find("Gold Vein", 1, true) and why[1]:find("ore yes", 1, true), "/gpc gather names the vein: " .. why[1])
 check(why[4]:find("R2 now: mine", 1, true), "/gpc gather: R2 mines: " .. why[4])
 

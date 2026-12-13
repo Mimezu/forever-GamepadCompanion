@@ -217,6 +217,8 @@ function M.Why()
             tostring((ns.NodeSense and ns.NodeSense.HerbSkill and ns.NodeSense.HerbSkill()) or "no"), yes(s.r2), yes(s.herbs)),
         ("combat %s · dead %s · taxi %s · pole %s"):format(yes(fit.combat), yes(fit.dead), yes(fit.taxi), yes(PoleOn())),
         ("R2 now: %s · bound to %s"):format(tostring(current or "yours"), action == "" and "nothing" or tostring(action)),
+        ("object icons (R2's prompt): %s"):format(
+            (C_CVar and C_CVar.GetCVarBool and Call(C_CVar.GetCVarBool, "SoftTargetIconGameObject")) and "on" or "off"),
     }
 end
 

@@ -2,7 +2,7 @@
 
 ## 0.101.1 (2026-12-13)
 
-- New: `/gpc gather` says why R2 picks the node in front or not: its name, ore or herb, your skills, the switches, what R2 is bound to.
+- New: `/gpc gather` says why R2 picks the node in front or not: its name, ore or herb, your skills, the switches, what R2 is bound to, and whether object icons (where R2's prompt shows) are on.
 
 ## 0.101.0 (2026-12-07)
 
