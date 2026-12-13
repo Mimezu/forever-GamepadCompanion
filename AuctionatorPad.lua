@@ -144,6 +144,40 @@ function AP.GuardFrame(f, env, under, onHold)
     return n
 end
 
+-- Every Auctionator-owned root frame whose child buttons are safe to guard (never Blizzard's)
+AP.ROOTS = {
+    "AuctionatorSellingFrame",
+    "AuctionatorShoppingFrame",
+    "AuctionatorCancellingFrame",
+    "AuctionatorBuyItemFrame",
+    "AuctionatorBuyCommodityFrame",
+    "AuctionatorCraftingInfoProfessionsFrame",
+}
+
+-- Walk an Auctionator-owned subtree, guarding every button (never Blizzard's own buttons)
+function AP.GuardTree(root, under, onHold, seen)
+    seen = seen or {}
+    local n = 0
+    local function Visit(f)
+        if type(f) ~= "table" or seen[f] then return end
+        seen[f] = true
+        if type(f.IsForbidden) == "function" then
+            local ok, forb = pcall(f.IsForbidden, f)
+            if ok and forb then return end
+        end
+        local isBtn = type(f.GetObjectType) == "function" and pcall(f.GetObjectType, f) and f:GetObjectType() == "Button"
+        if isBtn or (type(f.Enable) == "function" and type(f.Disable) == "function" and type(f.IsEnabled) == "function") then
+            if AP.Guard(f, under, onHold) then n = n + 1 end
+        end
+        if type(f.GetChildren) == "function" then
+            local kids = { f:GetChildren() }
+            for i = 1, #kids do Visit(kids[i]) end
+        end
+    end
+    Visit(root)
+    return n
+end
+
 ---------------------------------------------------------------------------
 -- The game
 ---------------------------------------------------------------------------
@@ -328,26 +362,29 @@ end
 
 local function GuardAll()
     local seen = {}
-    for _, name in ipairs({ "AuctionHouseFrame", "AuctionatorSellingFrame", "AuctionatorShoppingFrame",
-        "AuctionatorBuyCommodityFrame" }) do
-        Walk(_G[name], seen)
+    for _, name in ipairs(AP.ROOTS) do
+        local root = _G[name]
+        if root then AP.GuardTree(root, Under, OnHold, seen) end
     end
+    if _G.AuctionHouseFrame then Walk(_G.AuctionHouseFrame, seen) end
 end
 
--- (Auctionator makes its commodity frame on the first commodity viewed: looked for each second)
+-- (Auctionator builds several tabs lazily on first view: scan while AH or Professions is open)
 local ticker
 local guard = CreateFrame("Frame")
 pcall(guard.RegisterEvent, guard, "AUCTION_HOUSE_SHOW")
 pcall(guard.RegisterEvent, guard, "AUCTION_HOUSE_CLOSED")
+pcall(guard.RegisterEvent, guard, "TRADE_SKILL_SHOW")
+pcall(guard.RegisterEvent, guard, "TRADE_SKILL_CLOSE")
 guard:SetScript("OnEvent", function(_, event)
-    if ticker then ticker:Cancel(); ticker = nil end
-    if event ~= "AUCTION_HOUSE_SHOW" then return end
+    if event == "AUCTION_HOUSE_CLOSED" or event == "TRADE_SKILL_CLOSE" then
+        if ticker then ticker:Cancel(); ticker = nil end
+        return
+    end
     GuardAll()
     if C_Timer and C_Timer.After then C_Timer.After(0, GuardAll) end
-    if C_Timer and C_Timer.NewTicker then
-        ticker = C_Timer.NewTicker(1, function()
-            AP.GuardFrame(_G.AuctionatorBuyCommodityFrame, _G, Under, OnHold)
-        end)
+    if C_Timer and C_Timer.NewTicker and not ticker then
+        ticker = C_Timer.NewTicker(1, GuardAll)
     end
 end)
 

@@ -790,12 +790,15 @@ function Keys.PadStuckBy()
 end
 local stuckSaid, blockedTraced, blockedLines = {}, 0, 0
 local function SayStuck(addon)
-    -- (the way out: PadRescue's line, Cross runs /reload)
-    if ns.PadRescue and ns.PadRescue.Stuck then ns.PadRescue.Stuck(addon) end
+    -- (self-heal: PadRescue takes over Jump, Interact and Back with taint-immune bindings)
+    local healed = ns.PadRescue and ns.PadRescue.Stuck and ns.PadRescue.Stuck(addon)
     if stuckSaid[addon] then return end
     stuckSaid[addon] = true
     if UIErrorsFrame and UIErrorsFrame.AddMessage then
-        UIErrorsFrame:AddMessage(("Pad stuck by %s · Cross: reload"):format(tostring(addon)), 1, 0.82, 0, 1, 6)
+        local msg = healed
+            and ("Pad self-healed (%s taint)"):format(tostring(addon))
+            or ("Pad stuck by %s · /reload if needed"):format(tostring(addon))
+        UIErrorsFrame:AddMessage(msg, 1, 0.82, 0, 1, 5)
     end
 end
 function Keys.PadHealth()

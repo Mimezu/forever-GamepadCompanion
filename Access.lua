@@ -205,7 +205,8 @@ function Access.IconShown() return MinimapSettings().shown == true end
 -- Blizzard Settings page ----------------------------------------------------------
 
 local function OpenFromSettings()
-    if SettingsPanel and SettingsPanel.IsShown and SettingsPanel:IsShown() then
+    local gamepad = InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled()
+    if not gamepad and SettingsPanel and SettingsPanel.IsShown and SettingsPanel:IsShown() then
         if HideUIPanel then pcall(HideUIPanel, SettingsPanel) else SettingsPanel:Hide() end
     end
     Shell.Open()

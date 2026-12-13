@@ -1,32 +1,27 @@
--- The pad stuck by another addon's taint (docs/PAD-HANDBACK-TAINT.md): jump and Interact
--- refused till /reload, and nothing of ours can clean a Blizzard field. Two things here.
+-- Self-healing protection against Blizzard Forever's gamepad hand-back taint
+-- (docs/PAD-HANDBACK-TAINT.md): when another addon taints InputBindingManager /
+-- GamepadMainActionBarFrame, Blizzard's 3 non-bindable plain-Lua OnClick buttons
+-- (topBar.Right.ActionButton4 Jump, ActionButton1 Interact, ActionButton3 Back) fail
+-- on ApplyPressedStyle before calling RunBinding("JUMP") / InteractUnit / ClearTarget,
+-- while spell buttons (secure attributes), sticks and UI navigation keep working.
 --
--- The way out in one press. While it's stuck (Keys.PadStuckBy, Keys.Blocked: Keys.lua calls
--- R.Stuck), a quiet line at the bottom left (Passage.lua, owner "pad") says so, and Cross runs
--- /reload: a secure macro button (R.BUTTON), bound on Cross with priority, acting on release.
--- ReloadUI from our own code is refused (a timer, a pad pick: ADDON_ACTION_BLOCKED, Profiles.lua);
--- a binding's press is the hardware event it needs, and the macro runs it securely. Bound once
--- out of combat (a fight first: at its end), taken back when Blizzard's own sets rebind Cross
--- (Sh.Claim), never cleared: the reload clears it. While stuck Cross does nothing else anyway.
---
--- The first taint caught in the act. The game names whichever addon's value the execution read
--- last, so the name can lie: Auctionator's LibStub.lua defines the LibStub global, and any
--- addon's code right after a LibStub(...) call writes as "Auctionator" (the 2026-11-20 taint log:
--- GatherMate2's HBD, Details' frames, BugSack's LibDBIcon, all "tainted by Auctionator").
--- Post-hooks on the writers of the hand-back's slots (the focus manager, the binding groups, the
--- binding stack) read the slots (Keys.PadSlots) after each call; the first slot newly tainted is
--- traced (errors: TAINT FIRST, TAINT STACK) with the call, its argument and the Lua stack of the
--- caller: the addon file that really drove Blizzard's code. Once a session; reads only.
--- When the caller is Blizzard's own (so far, always), TAINT READ names the stored value the
--- write read: the key's binding before, the set's, the shared button, the manager, a global.
--- Pure: R.New, R.Suspects, R.ReadChecks (tests/PadRescue.lua)
+-- Two things here:
+-- 1. Self-healing core takeover: the instant hand-back taint is detected (Keys.PadStuckBy
+--    or Keys.Blocked -> R.Stuck), PadRescue takes over ONLY those 3 plain unmodified keys
+--    with taint-immune bindings (JUMP, INTERACTTARGET, and a SecureActionButtonTemplate
+--    macro for /stopcasting + /cleartarget) whenever gameplay core bindings are active
+--    (IsOnlyCoreBindingSetActive), and clears them whenever a UI frame/menu/popup takes
+--    focus. No /reload required. Yields to GPC's own priority owners (FlightCard, etc.).
+-- 2. The first-taint catcher: post-hooks (hooksecurefunc, reads only) on Blizzard's
+--    gamepad writers trace TAINT FIRST / TAINT STACK / TAINT READ once a session.
+-- Pure: R.New, R.Suspects, R.ReadChecks, R.CoreKeys, R.IsGameplayActive, R.Plan
 local _, ns = ...
 local R = {}
 ns.PadRescue = R
 
-R.KEY = "PAD1"   -- Cross
-R.BUTTON = "GamepadCompanionPadRescue"
-R.ACTION = "CLICK " .. R.BUTTON .. ":LeftButton"
+R.BACK_BUTTON = "GamepadCompanionRescueBack"
+R.BACK_ACTION = "CLICK " .. R.BACK_BUTTON .. ":LeftButton"
+R.FALLBACK_KEYS = { jump = "PAD1", interact = "PAD3", back = "PAD2" }
 -- The slots tainted in now and not in before (label -> addon maps): "label=addon", sorted
 function R.New(before, now)
     local out = {}
@@ -103,6 +98,89 @@ function R.ReadChecks(keys, prev, active, set, manager, getGlobal)
     return list
 end
 
+-- Pure self-healing helpers (reads only, never writes into Blizzard tables) ----------------
+local function ButtonName(btn)
+    if type(btn) ~= "table" or type(btn.GetName) ~= "function" then return nil end
+    local ok, name = pcall(btn.GetName, btn)
+    return ok and type(name) == "string" and name or nil
+end
+
+-- Discover the physical unmodified pad keys mapped to Interact (ActionButton1),
+-- Back (ActionButton3), and Jump (ActionButton4) from InputBindingManager.coreSet.
+function R.CoreKeys(manager, root)
+    local out = {}
+    local bars = type(root) == "table" and type(root.PageUnit) == "table" and root.PageUnit.actionBars
+    local right = type(bars) == "table" and type(bars.topBar) == "table" and bars.topBar.Right
+    local want = {}
+    if type(right) == "table" then
+        local n1 = ButtonName(right.ActionButton1)
+        local n3 = ButtonName(right.ActionButton3)
+        local n4 = ButtonName(right.ActionButton4)
+        if n1 then want[n1] = "interact" end
+        if n3 then want[n3] = "back" end
+        if n4 then want[n4] = "jump" end
+    end
+    local core = type(manager) == "table" and rawget(manager, "coreSet")
+    local bindings = type(core) == "table" and rawget(core, "bindings")
+    if type(bindings) == "table" then
+        for key, b in pairs(bindings) do
+            if type(key) == "string" and not key:find("-", 1, true) and type(b) == "table" then
+                local target = rawget(b, "buttonToClick")
+                local role = target and want[target]
+                if not role and type(target) == "string" then
+                    if target:find("Right%.ActionButton1$") or target:find("RightActionButton1$") then role = "interact"
+                    elseif target:find("Right%.ActionButton3$") or target:find("RightActionButton3$") then role = "back"
+                    elseif target:find("Right%.ActionButton4$") or target:find("RightActionButton4$") then role = "jump" end
+                end
+                if role and not out[role] then out[role] = key end
+            end
+        end
+    end
+    local used = {}
+    for _, k in pairs(out) do used[k] = true end
+    for role, fallback in pairs(R.FALLBACK_KEYS) do
+        if not out[role] and not used[fallback] then
+            out[role] = fallback
+            used[fallback] = true
+        end
+    end
+    return out
+end
+
+-- Read-only mirror of InputBindingManager:IsOnlyCoreBindingSetActive()
+function R.IsGameplayActive(manager)
+    if type(manager) ~= "table" then return false end
+    if rawget(manager, "assumeCoreBindingsUsable") then return true end
+    local stack = rawget(manager, "bindingSetStack")
+    if type(stack) ~= "table" then return true end
+    for _, set in ipairs(stack) do
+        if type(set) == "table" and not rawget(set, "treatBindsAsCore") then
+            return false
+        end
+    end
+    return true
+end
+
+-- Build the override plan for the 3 broken core buttons when gameplay is active.
+-- Skips any key currently claimed by another GPC contextual owner (e.g. FlightCard).
+function R.Plan(keys, gameplay, isClaimed)
+    local plan = {}
+    if not gameplay or type(keys) ~= "table" then return plan end
+    local function Free(key)
+        return type(key) == "string" and key ~= "" and not (isClaimed and isClaimed(key))
+    end
+    if Free(keys.jump) then
+        plan[keys.jump] = { kind = "binding", value = "JUMP", action = "JUMP" }
+    end
+    if Free(keys.interact) then
+        plan[keys.interact] = { kind = "binding", value = "INTERACTTARGET", action = "INTERACTTARGET" }
+    end
+    if Free(keys.back) then
+        plan[keys.back] = { kind = "click", button = R.BACK_BUTTON, mouse = "LeftButton", action = R.BACK_ACTION }
+    end
+    return plan
+end
+
 if not CreateFrame then return end
 
 local Keys, Sh = ns.Keys, ns.Shared
@@ -168,86 +246,127 @@ local function Arm()
     pcall(Keys.PadSlots, baseline)
     local already = R.New({}, baseline)
     if #already > 0 then Trace("TAINT at login " .. table.concat(already, " ")) end
-    local function Hook(t, method, isMethod)
+    local function Hook(t, method, isMethod, syncAfter)
         if type(t) == "table" and type(t[method]) == "function" then
-            hooksecurefunc(t, method, function(a, b) Look(method, isMethod and b or a) end)
+            hooksecurefunc(t, method, function(a, b)
+                Look(method, isMethod and b or a)
+                if syncAfter then R.ScheduleSync() end
+            end)
         end
     end
     for _, m in ipairs({ "FrameShown", "FrameHidden", "SetUIFocusState", "SetFallThroughCatcherActive",
-        "HandlePopupShown", "HandlePopupHide", "FocusNextFrame", "FocusPreviousFrame" }) do Hook(fcm, m, true) end
-    for _, m in ipairs({ "AddBindingSet", "RemoveSet", "AssumeCoreBindingsAreUsable" }) do Hook(ibm, m, true) end
+        "HandlePopupShown", "HandlePopupHide", "FocusNextFrame", "FocusPreviousFrame" }) do Hook(fcm, m, true, false) end
+    for _, m in ipairs({ "AddBindingSet", "RemoveSet", "ClearBindings", "AssumeCoreBindingsAreUsable" }) do
+        Hook(ibm, m, true, true)
+    end
     if type(GamepadMode) == "table" then
-        for _, f in ipairs({ "ActivateBindingGroup", "DeactivateBindingGroup" }) do Hook(GamepadMode, f, false) end
+        for _, f in ipairs({ "ActivateBindingGroup", "DeactivateBindingGroup" }) do Hook(GamepadMode, f, false, false) end
     end
 end
 R.Arm = Arm
 
--- The way out -------------------------------------------------------------------------------
-local stuckBy, up, bound = nil, false, false
-local button = CreateFrame("Button", R.BUTTON, UIParent, "SecureActionButtonTemplate")
-button:SetSize(1, 1)
-button:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 20)
-button:RegisterForClicks("AnyDown", "AnyUp")
-button:SetAttribute("type", "macro")
-button:SetAttribute("macrotext", "/reload")
-button:SetAttribute("useOnKeyDown", false)   -- (on release: the press itself does nothing)
-button:HookScript("PostClick", function(_, _, down)
-    if down == false or down == nil then Trace(("RELOAD: Cross (pad stuck by %s)"):format(tostring(stuckBy))) end
-end)
+-- Self-healing core takeover ----------------------------------------------------------------
+local stuckBy, bound, healed, pending, syncQueued = nil, false, false, false, false
+local rescueClaims = {}   -- live key -> action table registered with Sh.Claim
+
+local backBtn = CreateFrame("Button", R.BACK_BUTTON, UIParent, "SecureActionButtonTemplate")
+backBtn:SetSize(1, 1)
+backBtn:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -20, 20)
+backBtn:RegisterForClicks("AnyDown")
+backBtn:SetAttribute("type", "macro")
+backBtn:SetAttribute("macrotext", "/stopcasting\n/cleartarget")
+
 local owner = CreateFrame("Frame", "GamepadCompanionPadRescueKey")
--- Cross on the button, out of combat (else at the fight's end)
-local function Bind()
-    if not stuckBy or Combat() then return false end
-    SetOverrideBindingClick(owner, true, R.KEY, R.BUTTON, "LeftButton")
-    if not bound then
-        bound = true
-        Trace(("RESCUE: Cross runs /reload (pad stuck by %s)"):format(stuckBy))
+
+local function GamepadUIEnabled()
+    local U = _G.InputUtil
+    if type(U) == "table" and type(U.IsGamepadUIEnabled) == "function" then
+        local ok, on = pcall(U.IsGamepadUIEnabled)
+        if ok then return on == true end
     end
     return true
 end
-R.Bind = Bind
-local claimed = false
-local function Spec()
-    local C = ns.ControllerModel
-    local glyph = C and C.Glyph and C.Glyph("Shp_Cross", 12) or "Cross"
-    return { icon = "Interface\\Icons\\Spell_Nature_TimeStop", title = "Pad stuck", clock = "",
-        frac = 0, sub = glyph .. "  Reload", subLit = bound }
+
+local function IsOtherClaimed(key)
+    return Sh and Sh.IsClaimed and Sh.IsClaimed(key, rescueClaims) or false
 end
-local P = ns.Passage
-local function Show(fight)
-    if not P then return end
-    if fight or Combat() then
-        if up then P.Hide("pad"); up = false end
-        return
+
+local function Sync()
+    if not stuckBy then return false end
+    if Combat() then pending = true; return false end
+    pending = false
+    for k in pairs(rescueClaims) do rescueClaims[k] = nil end
+    if ClearOverrideBindings then ClearOverrideBindings(owner) end
+    local manager = Manager()
+    local gameplay = GamepadUIEnabled() and (manager == nil or R.IsGameplayActive(manager))
+    local keys = R.CoreKeys(manager, _G.GamepadMainActionBarFrame)
+    local plan = R.Plan(keys, gameplay, IsOtherClaimed)
+    local any = false
+    for key, entry in pairs(plan) do
+        if entry.kind == "binding" and SetOverrideBinding then
+            SetOverrideBinding(owner, true, key, entry.value)
+            rescueClaims[key] = entry.action
+            any = true
+        elseif entry.kind == "click" and SetOverrideBindingClick then
+            SetOverrideBindingClick(owner, true, key, entry.button, entry.mouse)
+            rescueClaims[key] = entry.action
+            any = true
+        end
     end
-    if not up then P.Show("pad", Spec()); up = true else P.Update("pad", Spec()) end
+    bound = any
+    if bound and not healed then
+        healed = true
+        Trace(("RESCUE: self-healed Jump=%s Interact=%s Back=%s (taint by %s)"):format(
+            tostring(keys.jump or "-"), tostring(keys.interact or "-"), tostring(keys.back or "-"), stuckBy))
+    end
+    return bound
 end
--- Keys says it's stuck (addon: the one the game blames)
+R.Sync = Sync
+R.Bind = Sync
+
+function R.ScheduleSync()
+    if not stuckBy or syncQueued then return end
+    if C_Timer and C_Timer.After then
+        syncQueued = true
+        C_Timer.After(0, function()
+            syncQueued = false
+            Sync()
+        end)
+    else
+        Sync()
+    end
+end
+
+local claimed = false
+-- Keys says Blizzard's hand-back is tainted (addon: the one the game blames)
 function R.Stuck(addon)
-    if stuckBy then return end
+    if stuckBy then return true end
     stuckBy = tostring(addon or "?")
+    Arm()
     if not claimed and Sh and Sh.Claim then
         claimed = true
-        Sh.Claim({ [R.KEY] = R.ACTION }, function() Bind() end)
+        Sh.Claim(rescueClaims, function() Sync() end)
     end
-    Bind()
-    Show()
+    Sync()
+    R.ScheduleSync()
+    return true
 end
 function R.StuckBy() return stuckBy end
 function R.Bound() return bound end
+function R.Healed() return healed end
 
 local driver = CreateFrame("Frame")
 driver:RegisterEvent("PLAYER_LOGIN")
 driver:RegisterEvent("PLAYER_ENTERING_WORLD")
-driver:RegisterEvent("PLAYER_REGEN_DISABLED")
 driver:RegisterEvent("PLAYER_REGEN_ENABLED")
+driver:RegisterEvent("GAME_PAD_ACTIVE_CHANGED")
 driver:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
-        if stuckBy then
-            -- (REGEN_DISABLED comes before the lockdown: InCombatLockdown still says no)
-            if event == "PLAYER_REGEN_ENABLED" then Bind() end
-            Show(event == "PLAYER_REGEN_DISABLED")
-        end
+    if event == "PLAYER_REGEN_ENABLED" then
+        if stuckBy and (pending or not bound) then Sync() end
+        return
+    end
+    if event == "GAME_PAD_ACTIVE_CHANGED" then
+        if stuckBy then Sync() end
         return
     end
     Arm()

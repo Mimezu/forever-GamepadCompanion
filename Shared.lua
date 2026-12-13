@@ -219,6 +219,13 @@ local claims, queued = {}, false
 function Sh.Claim(keys, apply)
     claims[#claims + 1] = { keys = keys, apply = apply }
 end
+-- True if another claim (not except) currently owns key
+function Sh.IsClaimed(key, except)
+    for _, claim in ipairs(claims) do
+        if claim.keys ~= except and claim.keys[key] ~= nil then return true end
+    end
+    return false
+end
 
 local function Check()
     queued = false
