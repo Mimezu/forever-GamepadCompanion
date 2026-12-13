@@ -761,6 +761,7 @@ local commandHelp = {
     "/gpc gestures | setup | cards | profiles  their tab",
     "/gpc cards why  the cards' look, each card now",
     "/gpc cards loot  the last loot rolls seen",
+    "/gpc gather  R2 at this node",
     "/gpc lab  tuning and probes",
     "/gpc debug  why it vibrates",
     "/gpc perf  Moments timing",
@@ -849,6 +850,10 @@ SlashCmdList.GAMEPADCOMPANION = function(message)
     end
     if command == "cards" and rest:lower() == "why" and ns.FishingToast and ns.FishingToast.Why then
         for _, line in ipairs(ns.FishingToast.Why()) do Say(line) end
+        return
+    end
+    if command == "gather" and ns.Mining and ns.Mining.Why then
+        for _, line in ipairs(ns.Mining.Why()) do Say(line) end
         return
     end
     if command == "cards" and rest:lower() == "loot" and ns.DungeonToasts then

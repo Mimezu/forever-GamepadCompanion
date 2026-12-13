@@ -249,5 +249,11 @@ soft = { name = "Gold Vein", object = true }
 tickers[1].fn()
 eq(M.Bound(), true, "a vein again: mining, the Pickaxe")
 
+-- /gpc gather: each check, the node in front named
+local why = M.Why()
+eq(#why, 4, "/gpc gather: four lines")
+check(why[1]:find("Gold Vein", 1, true) and why[1]:find("ore yes", 1, true), "/gpc gather names the vein: " .. why[1])
+check(why[4]:find("R2 now: mine", 1, true), "/gpc gather: R2 mines: " .. why[4])
+
 io.write(string.format("%s: mining: %d checks, %d failed\n", failures == 0 and "PASS" or "FAIL", checks, failures))
 os.exit(failures == 0 and 0 or 1)

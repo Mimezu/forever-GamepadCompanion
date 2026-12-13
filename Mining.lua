@@ -201,6 +201,25 @@ Sh.Claim(bound, function()
     M.Apply()
 end)
 
+-- /gpc gather: R2 at the node in front, each check (why R2 picks or doesn't)
+function M.Why()
+    local s, fit = M.Settings(), M.Fit()
+    local obj = Call(UnitIsGameObject, "softinteract")
+    local name = Call(UnitName, "softinteract")
+    local shown = name == nil and "none" or Secret(name) and "secret" or tostring(name)
+    local vein, herb = M.Front(), M.FrontHerb()
+    local action = GetBindingAction and Call(GetBindingAction, M.KEY, true) or "?"
+    local function yes(v) return v and "yes" or "no" end
+    return {
+        ("in front: %s (object %s) · ore %s · herb %s"):format(shown, yes(obj), yes(vein), yes(herb)),
+        ("Mining %s · Herbalism %s · switches: Mining %s, Herbs %s"):format(
+            tostring((ns.NodeSense and ns.NodeSense.MiningSkill and ns.NodeSense.MiningSkill()) or "no"),
+            tostring((ns.NodeSense and ns.NodeSense.HerbSkill and ns.NodeSense.HerbSkill()) or "no"), yes(s.r2), yes(s.herbs)),
+        ("combat %s · dead %s · taxi %s · pole %s"):format(yes(fit.combat), yes(fit.dead), yes(fit.taxi), yes(PoleOn())),
+        ("R2 now: %s · bound to %s"):format(tostring(current or "yours"), action == "" and "nothing" or tostring(action)),
+    }
+end
+
 ---------------------------------------------------------------------------
 -- Events: the soft target, and what else changes the answer
 ---------------------------------------------------------------------------

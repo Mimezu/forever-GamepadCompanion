@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.101.1 (2026-12-13)
+
+- New: `/gpc gather` says why R2 picks the node in front or not: its name, ore or herb, your skills, the switches, what R2 is bound to.
+
 ## 0.101.0 (2026-12-07)
 
 - New: Horizon's titles are moments (Rumble › Progress): **Capital title**, **Zone title**, **Discovered**, with feels Crest, Vista and Unveil. WoW Helper can give each a full feel.
